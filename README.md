@@ -125,7 +125,7 @@ The C++ site is larger because SDL2 comes with it. In return you get what SDL2 c
 
 - One page per site. For more pages, build more folders.
 - The picture is made of triangles that you draw. There are circles, lines and squares, but no 3D model loader and no text in the picture.
-- Tested in Chrome, at laptop and phone sizes, and live on AWS Amplify: 53 of 53 checks passed on each site. There we also opened both sites in Playwright's WebKit, the engine that Safari uses. We also tried both sites by hand on one phone and one laptop. The check tool also plays the browser bars that come and go, and a phone that turns. Not tested yet: Safari itself and Firefox.
+- Tested in Chrome, at laptop and phone sizes, and live on AWS Amplify: 55 of 55 checks passed on each site. There we also opened both sites in Playwright's WebKit, the engine that Safari uses. We also tried both sites by hand on one phone and one laptop. The check tool also plays the browser bars that come and go, and a phone that turns. Not tested yet: Safari itself and Firefox.
 - In a browser with no JavaScript, the words stay but the buttons and text boxes that call your code are hidden.
 - In a browser with its graphics turned off, there is no moving picture. The words, buttons, links and text boxes work, and a small note tells the visitor how to turn the graphics on. The same note comes if the graphics stop in the middle of a visit.
 - The words of the kit's page are in English. Change `lang` in C++, or `kit.blood` in Blood. The words of the note are `note`, `note_chrome`, `note_other` and `note_close`.
