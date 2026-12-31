@@ -31,6 +31,7 @@ In Blood, functions cannot keep values from outside when you store them. So Bloo
 | One notch of the wheel did nothing | CSS scroll snapping goes back if you move less than half a screen | One flick moves one section, by a few lines of JavaScript |
 | A trackpad can jump many sections | It sends wheel events for a while after your fingers stop | Events less than 0.2 seconds apart are one flick |
 | The picture was stretched on an iPad | The browser bars come and go, and the height changes | The canvas is `100lvh` high, the height without the bars |
+| On real phones the C++ picture became blocky and slid to the right after the first scroll. 53 checks passed | The browser bars go away, the window changes, and SDL2 sets the picture back to low sharpness. Our test browser had no bars | The window is not "resizable" for SDL2, and the check tool now moves the bars and turns the phone |
 | Fading words made the picture late | CSS blur over a moving picture is expensive | No blur. See the numbers below |
 | With the browser's graphics turned off, the buttons were gone too and nothing said why | Our code stopped at the first line that needed graphics | The page works without the picture, and a note says how to turn the graphics on |
 | Visitors got a new page with an old picture | The browser kept the old file | Each build adds a new version to the file addresses |

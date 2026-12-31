@@ -416,7 +416,9 @@ inline int Site::run(int, char**) {
     running = &keep;
     // SDL normally takes every key press on the page. Then nobody can type in a text box.
     SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
-    const bool can_draw = open_window(16, 16, SDL_WINDOW_RESIZABLE);
+    // Not SDL_WINDOW_RESIZABLE: with it, SDL makes the picture small and blocky each time the browser bars of a phone
+    // come or go. web_frame() sets the size.
+    const bool can_draw = open_window(16, 16, 0);
     // SDL also listens for the wheel and for fingers on the canvas, and that disturbs normal scrolling.
     emscripten_set_wheel_callback("#canvas", nullptr, false, nullptr);
     emscripten_set_touchstart_callback("#canvas", nullptr, false, nullptr);

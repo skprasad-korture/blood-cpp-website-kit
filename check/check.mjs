@@ -211,7 +211,60 @@ async function noGraphics() {
     await p.close();
 }
 
+// A real phone changes while you use it: the browser bars come and go, you reload, you turn it. After each change the
+// picture must be the same as on a phone that was like that from the start. "Less motion" makes the picture stand still,
+// so two pictures can be compared.
+async function phoneChanges(name, width, height, density) {
+    const bars = 56, context = await browser.newContext({viewport: {width, height}, deviceScaleFactor: density, isMobile: true, hasTouch: true, reducedMotion: 'reduce'});
+    const errors = [];
+    // The canvas is as high as the screen without the bars. The test browser has no bars, so give it that height here.
+    const shape = async (p, w, h, full) => {
+        await p.setViewportSize({width: w, height: h});
+        await p.evaluate(full => { (document.getElementById('test-bars') || document.head.appendChild(Object.assign(document.createElement('style'), {id: 'test-bars'}))).textContent = `#canvas{height:${full}px!important}`; }, full);
+        await p.waitForTimeout(900);
+    };
+    const start = async p => { await p.waitForSelector('html.live', {timeout: 20000}).catch(() => {}); };
+    const open = async () => { const p = await context.newPage(); p.on('pageerror', e => errors.push(e.message)); await p.goto(url); await start(p); return p; };
+    const look = async p => {
+        const size = await p.evaluate(() => { const c = document.getElementById('canvas'); document.querySelector('main').style.visibility = 'hidden'; return `${c.width} x ${c.height}`; });
+        const png = (await p.screenshot()).toString('base64');
+        await p.evaluate(() => { document.querySelector('main').style.visibility = ''; });
+        return {size, png};
+    };
+    const used = await open(), bad = [];
+    const same = async (what, w, h, full) => {
+        await shape(used, w, h, full);
+        const fresh = await open();
+        await shape(fresh, w, h, full);
+        await fresh.reload();
+        await start(fresh);
+        await shape(fresh, w, h, full);
+        const a = await look(used), b = await look(fresh);
+        const off = await fresh.evaluate(async pngs => {   // how much of the screen is different, in percent
+            const [a, b] = await Promise.all(pngs.map(async png => {
+                const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob()), g = new OffscreenCanvas(i.width, i.height).getContext('2d');
+                g.drawImage(i, 0, 0);
+                return g.getImageData(0, 0, i.width, i.height).data;
+            }));
+            let n = 0;
+            for (let k = 0; k < a.length; k += 4) if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) > 60) n++;
+            return n / a.length * 400;
+        }, [a.png, b.png]);
+        if (a.size !== b.size || off > 1) bad.push(`${what}: ${a.size}, not ${b.size}, ${off.toFixed(1)}% of the screen is wrong`);
+        await fresh.close();
+    };
+    await shape(used, width, height - bars, height);
+    await same('bars gone', width, height, height);
+    await used.screenshot({path: join(shots, `${name}-bars-gone.png`)});
+    await same('bars back', width, height - bars, height);
+    await same('turned', height, width, width);
+    await same('turned back', width, height, height);
+    say(`${name}: the picture stays right when the browser bars move and the phone turns`, !bad.length && !errors.length, [...bad, ...errors].join(' | '));
+    await context.close();
+}
+
 await Promise.all([noGraphics(), visit('laptop', 1440, 900, 1, false), visit('phone', 390, 844, 2, true), visit('small-phone', 375, 667, 2, true), visit('sideways', 844, 390, 2, true), without()]);
+await Promise.all([phoneChanges('iphone', 393, 852, 3), phoneChanges('android', 411, 836, 3.5)]);
 await browser.close();
 server?.close();
 console.log(`\n${passed} passed, ${failed} failed, ${looks} to look at. Now look at the pictures in check/shots: a program cannot see if a page is ugly.`);
