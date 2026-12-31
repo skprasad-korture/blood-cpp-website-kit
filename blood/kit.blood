@@ -109,7 +109,7 @@ pub struct Page {
     /// A visitor whose browser cannot draw sees this note. Everything else on the page still works.
     pub note: str = "The moving picture is off, because this browser's graphics are turned off or missing."
     /// For Chrome, Edge and others like them, on a computer.
-    pub note_chrome: str = "To turn them on: type chrome://settings/system in the address bar, switch on \"Use graphics acceleration when available\", then start the browser again."
+    pub note_chrome: str = "Type chrome://settings/system in the address bar. Check that \"Use graphics acceleration when available\" is on. Then quit the browser and open it again."
     pub note_other: str = "To turn them on: look for \"hardware acceleration\" in the browser settings, or try a different browser."
     pub note_close: str = "Close"
 }

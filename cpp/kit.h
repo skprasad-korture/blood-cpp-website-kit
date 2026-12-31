@@ -150,7 +150,7 @@ struct Site {
 
     // A visitor whose browser cannot draw sees this note. Everything else on the page still works.
     std::string note = "The moving picture is off, because this browser's graphics are turned off or missing.";
-    std::string note_chrome = "To turn them on: type chrome://settings/system in the address bar, switch on \"Use graphics acceleration when available\", then start the browser again.";   // Chrome, Edge and others like them, on a computer
+    std::string note_chrome = "Type chrome://settings/system in the address bar. Check that \"Use graphics acceleration when available\" is on. Then quit the browser and open it again.";   // Chrome, Edge and others like them, on a computer
     std::string note_other = "To turn them on: look for \"hardware acceleration\" in the browser settings, or try a different browser.";
     std::string note_close = "Close";
 
