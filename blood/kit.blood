@@ -21,6 +21,9 @@ pub fn mix(a: Color, b: Color, amount: f32) -> Color {
 @derive(Copy) pub struct Frame {
     pub w: f32       // size of the picture
     pub h: f32
+    pub cx: f32      // the middle of the free space beside or above the words
+    pub cy: f32
+    pub room: f32    // from that middle you can go this far to each side without touching the words
     pub t: f32       // seconds since the start
     pub dt: f32      // seconds since the last frame
     pub scroll: f32  // 0 = first section, 1 = second section, 1.5 = halfway to the third
@@ -32,7 +35,7 @@ pub fn mix(a: Color, b: Color, amount: f32) -> Color {
 pub fn Frame.tall(f: Frame) -> bool { f.h > f.w }
 
 /// Collects triangles. The page sends them to the graphics chip in one go.
-/// Each corner is three numbers: x, y and the colour.
+/// Each corner is three numbers: x, y and the colour. What you draw later is on top.
 pub struct Canvas { pub corners: Vec<u32> }
 
 pub fn Canvas.new() -> Canvas { Canvas { corners: [] } }
@@ -58,6 +61,27 @@ pub fn Canvas.tri(mut c: Canvas, a: (f32, f32), b: (f32, f32), d: (f32, f32), k:
     corner(mut c, a.0, a.1, color)
     corner(mut c, b.0, b.1, color)
     corner(mut c, d.0, d.1, color)
+}
+
+pub fn Canvas.circle(mut c: Canvas, x: f32, y: f32, r: f32, k: Color) {
+    let n = std.num.min(160u64, 12u64 + std.f32.max(r * 0.6, 0.0).to_u64())
+    let last = (x + r, y)
+    for i in 1..=n {
+        let (s, o) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / n.to_f32())
+        let next = (x + r * o, y + r * s)
+        c.tri((x, y), last, next, k)
+        last = next
+    }
+}
+
+pub fn Canvas.line(mut c: Canvas, a: (f32, f32), b: (f32, f32), wide: f32, k: Color) {
+    let dx = b.0 - a.0
+    let dy = b.1 - a.1
+    let len = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.0001)
+    let nx = -dy / len * wide / 2.0
+    let ny = dx / len * wide / 2.0
+    c.tri((a.0 + nx, a.1 + ny), (b.0 + nx, b.1 + ny), (b.0 - nx, b.1 - ny), k)
+    c.tri((a.0 + nx, a.1 + ny), (b.0 - nx, b.1 - ny), (a.0 - nx, a.1 - ny), k)
 }
 
 priv fn pack(k: Color) -> u32 {
@@ -155,9 +179,11 @@ section{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;ju
 @media (max-aspect-ratio:1/1){section{width:100%;justify-content:flex-end;padding-bottom:max(9svh,48px)}}
 h1,h2{margin:0;font-weight:800;line-height:1;letter-spacing:-.035em;text-wrap:balance;font-size:clamp(2.5rem,1.3rem + 4.6vw,6rem)}
 h2{font-size:clamp(2.1rem,1.2rem + 3.4vw,4.4rem)}
+@media (max-height:500px){h1,h2{font-size:clamp(1.6rem,8.5vh,2.5rem)}section{gap:.6rem;padding-top:1rem;padding-bottom:1rem}p,pre{font-size:.88em}pre{padding:.6rem}}
 p{margin:0;max-width:34em;text-wrap:pretty}
 a{color:inherit}
-.button,button{display:inline-flex;align-items:center;min-height:48px;padding:.6rem 1.2rem;border:0;background:var(--accent);color:var(--ground);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.button,button{display:inline-flex;align-items:center;min-height:48px;padding:.6rem 1.2rem;border:0;background:var(--accent);color:var(--ground);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:is(.button,button):active{background:var(--ink)}
 label{display:grid;gap:.4rem;font-weight:700}
 input{min-height:52px;width:min(100%,15em);padding:.4rem .8rem;border:2px solid var(--ink);border-radius:0;background:var(--ground);color:var(--ink);font:inherit}
 pre{margin:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:var(--ink);color:var(--ground);font-size:.85em}

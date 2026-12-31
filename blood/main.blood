@@ -22,6 +22,7 @@ pub fn kit_start() -> u64 {
 pub fn kit_frame(live: u64, f: [f32], mut out: [u32]) -> u32 {
     let frame = kit.Frame {
         w: f[0], h: f[1], t: f[2], dt: f[3], scroll: f[4], px: f[5], py: f[6], calm: f[7] > 0.0,
+        cx: f[8], cy: f[9], room: f[10],
     }
     std.hot.with_box_mut<Live, u32>(live) { mut l =>
         l.canvas.corners.clear()

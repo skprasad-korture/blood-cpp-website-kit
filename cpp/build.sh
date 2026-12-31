@@ -15,8 +15,8 @@ em++ site.cpp -std=c++17 -O3 -flto -fno-exceptions -fno-rtti -sUSE_SDL=2 -sALLOW
 # 2. The page: the same file, compiled as a small program that prints index.html.
 #    The version changes with each build, so visitors never get an old picture with a new page.
 version=$(cat dist/site.js dist/site.wasm | cksum | cut -d' ' -f1)
-em++ site.cpp -std=c++17 -O1 -DKIT_PAGE -sENVIRONMENT=node -o build/page.js
+em++ site.cpp -std=c++17 -O1 -DKIT_PAGE -sUSE_SDL=2 -sENVIRONMENT=node -o build/page.js
 node build/page.js "$version" > dist/index.html
 
 ls -l dist
-echo "Done. To look at it: python3 -m http.server -d dist 8000"
+echo "Done. To look at it: python3 -m http.server -d $(pwd)/dist 8000"

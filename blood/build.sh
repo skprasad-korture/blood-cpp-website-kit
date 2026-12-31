@@ -20,4 +20,4 @@ blood build site.main -o build/page
 ./build/page "$version" > dist/index.html
 
 ls -l dist
-echo "Done. To look at it: python3 -m http.server -d dist 8000"
+echo "Done. To look at it: python3 -m http.server -d $(pwd)/dist 8000"

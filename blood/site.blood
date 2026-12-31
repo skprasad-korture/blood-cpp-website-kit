@@ -115,9 +115,9 @@ fn shape(s: State, section: u64, i: u64) -> Point {
 
 pub fn draw(mut s: State, f: kit.Frame, mut c: kit.Canvas) {
     s.now = if f.calm { 0.0 } else { f.t }
-    let size = if f.tall() { std.f32.min(f.w * 0.43, f.h * 0.23) } else { std.f32.min(f.w * 0.21, f.h * 0.4) }
-    let cx = if f.tall() { f.w * 0.5 } else { f.w * 0.75 }
-    let cy = if f.tall() { f.h * 0.27 } else { f.h * 0.5 }
+    let size = f.room  // the free space that the words leave
+    let cx = f.cx
+    let cy = f.cy
     let from = f.scroll.to_u64()
     let part = f.scroll - from.to_f32()
 

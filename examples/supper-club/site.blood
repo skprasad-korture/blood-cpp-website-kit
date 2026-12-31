@@ -1,0 +1,405 @@
+/// Tide Table: a free evening in Fort Kochi where 12 strangers cook and eat one fish curry.
+/// The picture is one table seen from above: a pot in the middle, 12 places around it.
+namespace site
+
+priv const MAIL: str = "mailto:hello@example.com?subject=Tide%20Table"
+priv const PLACES: u64 = 12
+priv const GROUND: kit.Color = kit.Color { r: 250.0, g: 196.0, b: 52.0 }
+priv const INK: kit.Color = kit.Color { r: 14.0, g: 48.0, b: 56.0 }
+priv const HOT: kit.Color = kit.Color { r: 166.0, g: 28.0, b: 18.0 }
+priv const PALE: kit.Color = kit.Color { r: 255.0, g: 236.0, b: 184.0 }  // the ground, lighter
+
+/// Everything the live site remembers.
+pub struct State {
+    dropped: Vec<f32>  // for each ingredient: 0 = on the table, 1 = in the pot
+    asked: u64         // how many ingredients the visitor put in the pot
+    turn: f32          // how far the pot is stirred
+    speed: f32
+    stir: bool
+}
+
+pub fn start() -> State {
+    let dropped: Vec<f32> = []
+    for _i in 0..PLACES { dropped.push(0.0) }
+    State { dropped: move dropped, asked: 0, turn: 0.0, speed: 0.0, stir: false }
+}
+
+fn ingredient(i: u64) -> str {
+    match i {
+        0 => "The fish", 1 => "Coconut", 2 => "Chilli", 3 => "A sprig of curry leaves",
+        4 => "Tomato", 5 => "Shallot", 6 => "Ginger", 7 => "Tamarind",
+        8 => "Garlic", 9 => "Lime", 10 => "Black pepper", _ => "Salt",
+    }
+}
+
+// ------------------------------------------------------------------ small tools
+
+/// 0 before `from`, 1 after `from + 1`, soft at both ends. `late` (0 to 1) delays one place.
+fn step(scroll: f32, from: f32, late: f32) -> f32 {
+    let x = std.f32.clamp((scroll - from) * 1.6 - late * 0.6, 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// A pen that is moved, turned and scaled, so that every drawing can use the size 1.
+@derive(Copy) struct Pen { x: f32, y: f32, size: f32, sin: f32, cos: f32 }
+
+fn pen(x: f32, y: f32, size: f32, angle: f32) -> Pen {
+    let (sin, cos) = std.f32.sin_cos(angle)
+    Pen { x, y, size, sin, cos }
+}
+
+fn at(p: Pen, x: f32, y: f32) -> (f32, f32) {
+    (p.x + (x * p.cos - y * p.sin) * p.size, p.y + (x * p.sin + y * p.cos) * p.size)
+}
+
+fn oval(mut c: kit.Canvas, p: Pen, x: f32, y: f32, rx: f32, ry: f32, k: kit.Color) {
+    let n = std.f32.clamp(std.f32.max(rx, ry) * p.size * 0.9, 10.0, 96.0).to_u64()
+    let old = at(p, x + rx, y)
+    for i in 1..=n {
+        let (s, co) = std.f32.sin_cos(i.to_f32() / n.to_f32() * 6.28319)
+        let new = at(p, x + rx * co, y + ry * s)
+        c.tri(at(p, x, y), old, new, k)
+        old = new
+    }
+}
+
+fn disc(mut c: kit.Canvas, p: Pen, x: f32, y: f32, r: f32, k: kit.Color) { oval(mut c, p, x, y, r, r, k) }
+
+/// A line that can get thinner: half width `a` at the start and `b` at the end.
+fn line(mut c: kit.Canvas, p: Pen, x1: f32, y1: f32, x2: f32, y2: f32, a: f32, b: f32, k: kit.Color) {
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let d = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.0001)
+    let nx = -dy / d
+    let ny = dx / d
+    let p1 = at(p, x1 + nx * a, y1 + ny * a)
+    let p2 = at(p, x1 - nx * a, y1 - ny * a)
+    let p3 = at(p, x2 - nx * b, y2 - ny * b)
+    let p4 = at(p, x2 + nx * b, y2 + ny * b)
+    c.tri(p1, p2, p3, k)
+    c.tri(p1, p3, p4, k)
+}
+
+// ------------------------------------------------------------------ things on the table
+
+fn fish(mut c: kit.Canvas, p: Pen, wag: f32) {
+    c.tri(at(p, 0.45, 0.0), at(p, 1.0, -0.42 + wag), at(p, 1.0, 0.42 + wag), INK)
+    c.tri(at(p, -0.3, -0.3), at(p, 0.35, -0.62), at(p, 0.4, -0.15), INK)
+    c.tri(at(p, -0.05, 0.3), at(p, 0.35, 0.55), at(p, 0.35, 0.15), INK)
+    oval(mut c, p, -0.15, 0.0, 0.85, 0.4, INK)
+    disc(mut c, p, -0.68, -0.08, 0.075, PALE)
+    // Gill, then scales.
+    line(mut c, p, -0.46, -0.25, -0.4, 0.0, 0.02, 0.035, PALE)
+    line(mut c, p, -0.4, 0.0, -0.46, 0.25, 0.035, 0.02, PALE)
+    for i in 0..4 {
+        let x = -0.2 + i.to_f32() * 0.19
+        let h = 0.24 - i.to_f32() * 0.045
+        line(mut c, p, x - 0.05, -h, x, 0.0, 0.015, 0.025, PALE)
+        line(mut c, p, x, 0.0, x - 0.05, h, 0.025, 0.015, PALE)
+    }
+}
+
+fn bones(mut c: kit.Canvas, p: Pen) {
+    line(mut c, p, -0.6, 0.0, 0.7, 0.0, 0.04, 0.03, PALE)
+    for i in 0..6 {
+        let x = -0.32 + i.to_f32() * 0.16
+        let h = 0.34 - i.to_f32() * 0.04
+        line(mut c, p, x, 0.0, x + 0.12, -h, 0.03, 0.015, PALE)
+        line(mut c, p, x, 0.0, x + 0.12, h, 0.03, 0.015, PALE)
+    }
+    c.tri(at(p, 0.62, 0.0), at(p, 1.0, -0.36), at(p, 0.86, 0.0), PALE)
+    c.tri(at(p, 0.62, 0.0), at(p, 1.0, 0.36), at(p, 0.86, 0.0), PALE)
+    oval(mut c, p, -0.7, 0.0, 0.3, 0.28, PALE)
+    disc(mut c, p, -0.76, -0.07, 0.07, INK)
+}
+
+/// `wet` goes from 0 to 1 in the pot. There the red things turn pale, or nobody could see them.
+fn thing(mut c: kit.Canvas, p: Pen, i: u64, wet: f32) {
+    let red = kit.mix(HOT, PALE, wet)
+    match i {
+        1 => {
+            disc(mut c, p, 0.0, 0.0, 0.9, INK)
+            disc(mut c, p, 0.0, 0.0, 0.74, PALE)
+            disc(mut c, p, 0.08, 0.08, 0.46, GROUND)
+        }
+        2 => {
+            for j in 0..9 {
+                let a = j.to_f32() / 9.0
+                let b = std.f32.min(a + 1.0 / 7.0, 1.0)  // a little too long, so no gap shows
+                line(mut c, p, a * 1.7 - 0.8, 0.9 * a * a - 0.3, b * 1.7 - 0.8, 0.9 * b * b - 0.3,
+                    0.25 * (1.0 - a * a), 0.25 * (1.0 - b * b), red)
+            }
+            disc(mut c, p, -0.8, -0.3, 0.25, red)
+            line(mut c, p, -0.85, -0.32, -1.1, -0.6, 0.12, 0.06, INK)
+        }
+        3 => {
+            line(mut c, p, -1.0, 0.0, 0.7, 0.0, 0.05, 0.03, INK)
+            for j in 0..4 {
+                let x = -0.65 + j.to_f32() * 0.4
+                for side in 0..2 {
+                    let up = if side == 0 { -1.0f32 } else { 1.0 }
+                    let leaf = at(p, x + 0.14, up * 0.34)
+                    let q = turned(p, leaf, up * 1.0)
+                    oval(mut c, q, 0.0, 0.0, 0.36, 0.15, INK)
+                }
+            }
+            oval(mut c, p, 0.85, 0.0, 0.3, 0.14, INK)
+        }
+        4 => {
+            disc(mut c, p, 0.0, 0.0, 0.85, red)
+            for j in 0..5 {
+                let (s, co) = std.f32.sin_cos(j.to_f32() * 1.25664)
+                line(mut c, p, 0.0, 0.0, co * 0.5, s * 0.5, 0.14, 0.02, INK)
+            }
+        }
+        5 => {
+            oval(mut c, p, 0.0, 0.1, 0.62, 0.7, red)
+            c.tri(at(p, -0.42, -0.35), at(p, 0.42, -0.35), at(p, 0.06, -1.05), red)
+            line(mut c, p, 0.04, -0.8, -0.28, 0.1, 0.02, 0.045, INK)
+            line(mut c, p, -0.28, 0.1, -0.1, 0.7, 0.045, 0.02, INK)
+            line(mut c, p, 0.06, -0.8, 0.28, 0.1, 0.02, 0.045, INK)
+            line(mut c, p, 0.28, 0.1, 0.1, 0.7, 0.045, 0.02, INK)
+        }
+        6 => {
+            for layer in 0..2 {
+                let cut = if layer == 0 { 0.0f32 } else { 0.1 }
+                let k = if layer == 0 { INK } else { PALE }
+                oval(mut c, p, -0.45, 0.15, 0.5 - cut, 0.34 - cut, k)
+                oval(mut c, p, 0.3, 0.1, 0.56 - cut, 0.36 - cut, k)
+                oval(mut c, p, 0.05, -0.4, 0.26 - cut, 0.42 - cut, k)
+                oval(mut c, p, 0.72, -0.2, 0.26 - cut, 0.34 - cut, k)
+            }
+        }
+        7 => {
+            for j in 0..5 {
+                let a = j.to_f32() / 4.0 * 2.2 - 1.1
+                let (s, co) = std.f32.sin_cos(a)
+                disc(mut c, p, s * 0.85, 0.9 - co * 1.1, 0.27, INK)
+            }
+            line(mut c, p, 0.8, 0.45, 1.1, 0.75, 0.07, 0.04, INK)
+        }
+        8 => {
+            for layer in 0..2 {
+                let cut = if layer == 0 { 0.0f32 } else { 0.11 }
+                let k = if layer == 0 { INK } else { PALE }
+                oval(mut c, p, 0.0, 0.2, 0.78 - cut, 0.62 - cut, k)
+                line(mut c, p, 0.0, -0.2, 0.0, -0.95 + cut, 0.42 - cut, 0.15 - cut * 0.7, k)
+            }
+            line(mut c, p, 0.0, -0.4, -0.3, 0.6, 0.02, 0.045, INK)
+            line(mut c, p, 0.0, -0.4, 0.3, 0.6, 0.02, 0.045, INK)
+        }
+        9 => {
+            disc(mut c, p, 0.0, 0.0, 0.85, INK)
+            disc(mut c, p, 0.0, 0.0, 0.7, PALE)
+            for j in 0..8 {
+                let (s, co) = std.f32.sin_cos(j.to_f32() * 0.785398)
+                line(mut c, p, co * 0.14, s * 0.14, co * 0.6, s * 0.6, 0.02, 0.13, GROUND)
+            }
+        }
+        10 => {
+            for j in 0..9 {
+                let r = std.f32.sqrt(j.to_f32() / 9.0) * 0.85
+                let (s, co) = std.f32.sin_cos(j.to_f32() * 2.39996)
+                disc(mut c, p, co * r, s * r, 0.17, INK)
+            }
+        }
+        _ => {
+            for j in 0..7 {
+                let r = std.f32.sqrt(j.to_f32() / 7.0) * 0.8
+                let (s, co) = std.f32.sin_cos(j.to_f32() * 2.39996 + 0.5)
+                line(mut c, p, co * r - 0.21, s * r, co * r + 0.21, s * r, 0.21, 0.21, INK)
+                line(mut c, p, co * r - 0.12, s * r, co * r + 0.12, s * r, 0.12, 0.12, PALE)
+            }
+        }
+    }
+}
+
+fn turned(p: Pen, to: (f32, f32), angle: f32) -> Pen {
+    let (s, co) = std.f32.sin_cos(angle)
+    Pen { x: to.0, y: to.1, size: p.size, sin: p.sin * co + p.cos * s, cos: p.cos * co - p.sin * s }
+}
+
+/// The curry: a red disc with lines of waves, like water on an old map.
+fn curry(mut c: kit.Canvas, p: Pen, r: f32, now: f32, turn: f32) {
+    disc(mut c, p, 0.0, 0.0, r, HOT)
+    let k = kit.mix(HOT, GROUND, 0.38)
+    for row in 0..9 {
+        let y = (row.to_f32() - 4.0) * 0.105
+        let half = r * r * 0.86 - y * y
+        if half > 0.004 {
+            half = std.f32.sqrt(half)
+            let n: u64 = 28
+            let shift = if row % 2 == 0 { now * 0.9 + turn } else { 2.0 - now * 0.7 + turn }
+            for j in 0..n {
+                let x1 = (j.to_f32() / n.to_f32() * 2.0 - 1.0) * half
+                let x2 = ((j + 1).to_f32() / n.to_f32() * 2.0 - 1.0) * half
+                line(mut c, p, x1, y + std.f32.sin(x1 * 24.0 + shift) * 0.017,
+                    x2, y + std.f32.sin(x2 * 24.0 + shift) * 0.017, 0.0065, 0.0065, k)
+            }
+        }
+    }
+}
+
+fn spoon(mut c: kit.Canvas, p: Pen) {
+    line(mut c, p, 0.0, 0.0, 0.62, -0.62, 0.028, 0.04, PALE)
+    oval(mut c, turned(p, at(p, 0.0, 0.0), -0.785), 0.0, 0.0, 0.14, 0.095, PALE)
+    oval(mut c, turned(p, at(p, 0.0, 0.0), -0.785), -0.01, 0.0, 0.1, 0.062, kit.mix(PALE, INK, 0.25))
+}
+
+// ------------------------------------------------------------------ the picture
+
+pub fn draw(mut s: State, f: kit.Frame, mut c: kit.Canvas) {
+    let now = if f.calm { 0.0 } else { f.t }
+    let size = f.room
+    let cx = f.cx
+    let cy = f.cy
+    let scroll = f.scroll
+
+    // Things that move on their own.
+    if s.stir { s.speed = 5.0; s.stir = false }
+    if f.calm { s.turn = 0.0 } else {
+        s.speed += (0.35 - s.speed) * std.f32.min(f.dt * 0.9, 1.0)
+        s.turn += s.speed * f.dt
+    }
+    let in_pot: f32 = 0.0
+    for i in 0..PLACES {
+        let goal = if i < s.asked { 1.0f32 } else { 0.0 }
+        let d = s.dropped[i]
+        d = if f.calm { goal } else { d + std.f32.clamp(goal - d, -f.dt * 1.8, f.dt * 1.8) }
+        s.dropped[i] = d
+        in_pot += d
+    }
+
+    // The pot. The curry comes in and goes out like the tide.
+    let table = pen(cx, cy, size, 0.0)
+    let bring = step(scroll, 0.0, 0.0)
+    let cook = step(scroll, 1.0, 0.0)
+    let eat = step(scroll, 2.0, 0.0)
+    let again = step(scroll, 3.0, 0.0)
+    let level = std.f32.lerp(1.0, 0.45 + in_pot / PLACES.to_f32() * 0.55, bring)
+    level = std.f32.lerp(level, 1.0, cook)
+    level = std.f32.lerp(level, 0.78, eat)
+    level = std.f32.lerp(level, 1.0, again)
+    oval(mut c, table, -0.55, 0.0, 0.1, 0.13, INK)
+    oval(mut c, table, 0.55, 0.0, 0.1, 0.13, INK)
+    disc(mut c, table, 0.0, 0.0, 0.55, INK)
+    disc(mut c, table, 0.0, 0.0, 0.505, kit.mix(INK, GROUND, 0.16))
+    curry(mut c, table, 0.48 * level, now, s.turn)
+
+    // The bowls: empty at the start, full when we eat. The last empty one is for the visitor.
+    let yours: u64 = if f.tall() { 6 } else { 9 }
+    for i in 0..PLACES {
+        let late = i.to_f32() / PLACES.to_f32()
+        let (sin, cos) = std.f32.sin_cos(late * 6.28319 - 1.5708)
+        let full = step(scroll, 2.0, late)
+        let there = std.f32.max(1.0 - step(scroll, 0.0, late), full)
+        if there > 0.01 {
+            let r = 0.15 * there
+            let mine = if i == yours { step(scroll, 3.0, 0.0) } else { 0.0f32 }
+            r *= 1.0 + mine * (0.16 + 0.05 * std.f32.sin(now * 2.5))
+            let q = pen(cx + cos * size * 0.82, cy + sin * size * 0.82, size * r, 0.0)
+            disc(mut c, q, 0.0, 0.0, 1.0, kit.mix(INK, HOT, mine))
+            disc(mut c, q, 0.0, 0.0, 0.84, PALE)
+            let soup = full * (1.0 - mine)
+            if soup > 0.01 {
+                disc(mut c, q, 0.0, 0.0, 0.7 * soup, HOT)
+                oval(mut c, q, -0.1, 0.05, 0.3 * soup, 0.13 * soup, PALE)
+            }
+        }
+    }
+
+    // The ingredients: from the table to the pot, and from the pot to the bowls. Number 0 is the fish.
+    for n in 0..PLACES {
+        let i = PLACES - 1 - n   // the fish last, on top
+        let late = i.to_f32() / PLACES.to_f32()
+        let (sin, cos) = std.f32.sin_cos(late * 6.28319 - 1.5708)
+        let wet = std.f32.max(s.dropped[i], step(scroll, 1.0, late))
+        let e = wet * wet * (3.0 - 2.0 * wet)
+        let place_x = cos * 0.82
+        let place_y = sin * 0.82
+        let sway = 0.12 * std.f32.sin(now * 1.3 + i.to_f32() * 2.0)
+        if i == 0 {
+            // The fish starts in the pot, goes to its place on the table, and comes back.
+            let home = std.f32.max(1.0 - step(scroll, 0.0, 0.0), e)
+            let blink = std.f32.min(std.f32.abs(scroll - 2.5), std.f32.abs(scroll - 3.5))
+            let big = std.f32.lerp(0.17, 0.33, home) * std.f32.clamp(blink * 5.0, 0.0, 1.0)
+            let q = pen(cx + place_x * (1.0 - home) * size, cy + place_y * (1.0 - home) * size, big * size, sway * 0.6 - 0.25 * home)
+            if scroll > 2.5 && scroll < 3.5 { bones(mut c, q) } else { fish(mut c, q, 0.08 * std.f32.sin(now * 4.0)) }
+        } else {
+            let out = step(scroll, 2.0, late)
+            let grow = step(scroll, 0.0, late) * (1.0 - out)
+            if grow > 0.01 {
+                let far = 0.36 + 0.035 * std.f32.sin(i.to_f32() * 2.4)
+                let (ps, pc) = std.f32.sin_cos(late * 6.28319 - 1.5708 + s.turn * cook)
+                let x = std.f32.lerp(std.f32.lerp(place_x, pc * far, e), place_x, out)
+                let y = std.f32.lerp(std.f32.lerp(place_y, ps * far, e), place_y, out)
+                let r = std.f32.lerp(0.125, 0.075, e) + 0.09 * std.f32.sin(e * 3.14159)
+                // The pointer lifts what it touches.
+                let dx = cx + x * size - f.px
+                let dy = cy + y * size - f.py
+                if f.px >= 0.0 && dx * dx + dy * dy < size * size * 0.03 { r *= 1.3 }
+                thing(mut c, pen(cx + x * size, cy + y * size, r * grow * size, sway + s.turn * e * cook), i, e)
+            }
+        }
+    }
+
+    // The spoon goes round the pot, or follows the pointer when it is over the pot.
+    let hold = cook * (1.0 - eat)
+    if hold > 0.01 {
+        let (ss, sc) = std.f32.sin_cos(s.turn * 1.4 + 0.6)
+        let x = sc * 0.2
+        let y = ss * 0.2
+        let px = (f.px - cx) / size
+        let py = (f.py - cy) / size
+        if f.px >= 0.0 && px * px + py * py < 0.16 { x = px; y = py }
+        spoon(mut c, pen(cx + x * size, cy + y * size - (1.0 - hold) * size, size * hold, 0.0))
+    }
+}
+
+pub fn on_click(mut s: State, id: str, mut texts: kit.Texts) {
+    if id == "add" {
+        if s.asked >= PLACES {
+            s.asked = 0
+            texts.set("pot", "0 of 12 are in the pot.")
+        } else {
+            let name = ingredient(s.asked)
+            s.asked += 1
+            texts.set("pot", if s.asked == PLACES { "$name. All 12 are in. Now it is a curry." } else { "$name. ${s.asked} of 12 are in the pot." })
+        }
+    }
+    if id == "stir" { s.stir = true }
+}
+
+pub fn on_type(mut _s: State, _id: str, _text: str) {}
+
+// ------------------------------------------------------------------ the page
+
+pub fn page() -> kit.Page {
+    let p = kit.Page {
+        title: "Tide Table: 12 strangers, one fish curry, Fort Kochi",
+        description: "A free evening in Fort Kochi every second Saturday. 12 strangers cook and eat one fish curry together. Each person brings one ingredient.",
+        ground: GROUND, ink: INK, accent: HOT,
+    }
+    p.css = "h1{font-size:clamp(2.4rem,1.1rem + 3.9vw,5.4rem)}@media (max-height:500px){h1,h2{font-size:clamp(1.8rem,9vh,2.6rem)}section{gap:.7rem}}button,.button{-webkit-tap-highlight-color:transparent}button:active,.button:active{background:var(--ink)}\n"
+
+    p.section("start", "Tide Table: 12 strangers, one fish curry.")
+    p.text("A free evening in Fort Kochi, every second Saturday. We cook together. Then we eat together.")
+    p.link("Write to join", MAIL)
+
+    p.section("bring", "Bring one ingredient.")
+    p.text("It all goes in the same pot. The 12 in the picture are only an example.")
+    p.button("add", "Put one in the pot")
+    p.live_text("pot", "0 of 12 are in the pot.")
+
+    p.section("cook", "Cook it together.")
+    p.text("You come as strangers. You share one pot. Go on, stir it.")
+    p.button("stir", "Stir the pot")
+
+    p.section("eat", "Then eat it together.")
+    p.text("One curry, 12 bowls. The evening is free.")
+
+    p.section("join", "The empty bowl is yours to ask for.")
+    p.text("To join, write to hello@example.com.")
+    p.link("Write to us", MAIL)
+    p
+}

@@ -14,9 +14,7 @@
 #include <string>
 #include <vector>
 
-#ifndef KIT_PAGE
 #include <SDL.h>
-#endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <emscripten/html5.h>
@@ -37,6 +35,8 @@ inline Color mix(Color a, Color b, float t) {
 // What your draw function gets, 60 times a second. All sizes are in real screen pixels.
 struct Frame {
     float w = 0, h = 0;        // size of the picture
+    float cx = 0, cy = 0;      // the middle of the free space beside or above the words
+    float room = 0;            // from that middle you can go this far to each side without touching the words
     float t = 0, dt = 0;       // seconds since the start, seconds since the last frame
     float scroll = 0;          // 0 = first section, 1 = second section, 1.5 = halfway to the third
     float px = -1, py = -1;    // mouse or finger, -1 when there is none
@@ -44,11 +44,10 @@ struct Frame {
     bool tall() const { return h > w; }
 };
 
-#ifndef KIT_PAGE
-// Collects triangles and sends them to the graphics chip in one go.
+// Collects triangles and sends them to the graphics chip in one go. What you draw later is on top.
 class Canvas {
 public:
-    SDL_Renderer* sdl = nullptr;   // everything else SDL2 can draw
+    SDL_Renderer* sdl = nullptr;   // everything else SDL2 can draw. Call flush() before you use it.
 
     void clear(Color c) {
         SDL_SetRenderDrawColor(sdl, c.r, c.g, c.b, 255);
@@ -65,6 +64,21 @@ public:
         tri(x - half, y - half, x + half, y - half, x + half, y + half, c);
         tri(x - half, y - half, x + half, y + half, x - half, y + half, c);
     }
+    void circle(float x, float y, float r, Color c) {
+        const int n = std::clamp(int(r * 0.6f) + 12, 12, 160);
+        float px = x + r, py = y;
+        for (int i = 1; i <= n; i++) {
+            const float a = 6.2831853f * i / n, qx = x + r * std::cos(a), qy = y + r * std::sin(a);
+            tri(x, y, px, py, qx, qy, c);
+            px = qx; py = qy;
+        }
+    }
+    void line(float x1, float y1, float x2, float y2, float wide, Color c) {
+        const float dx = x2 - x1, dy = y2 - y1, len = std::max(std::sqrt(dx * dx + dy * dy), 1e-4f);
+        const float nx = -dy / len * wide / 2, ny = dx / len * wide / 2;
+        tri(x1 + nx, y1 + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, c);
+        tri(x1 + nx, y1 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny, c);
+    }
     void flush() {
         if (!v_.empty()) SDL_RenderGeometry(sdl, nullptr, v_.data(), int(v_.size()), nullptr, 0);
         v_.clear();
@@ -72,15 +86,6 @@ public:
 private:
     std::vector<SDL_Vertex> v_;
 };
-#else
-class Canvas {
-public:
-    void clear(Color) {}
-    void tri(float, float, float, float, float, float, Color) {}
-    void square(float, float, float, Color) {}
-    void flush() {}
-};
-#endif
 
 // ------------------------------------------------------------------- the page
 
@@ -188,9 +193,11 @@ section{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;ju
 @media (max-aspect-ratio:1/1){section{width:100%;justify-content:flex-end;padding-bottom:max(9svh,48px)}}
 h1,h2{margin:0;font-weight:800;line-height:1;letter-spacing:-.035em;text-wrap:balance;font-size:clamp(2.5rem,1.3rem + 4.6vw,6rem)}
 h2{font-size:clamp(2.1rem,1.2rem + 3.4vw,4.4rem)}
+@media (max-height:500px){h1,h2{font-size:clamp(1.6rem,8.5vh,2.5rem)}section{gap:.6rem;padding-top:1rem;padding-bottom:1rem}p,pre{font-size:.88em}pre{padding:.6rem}}
 p{margin:0;max-width:34em;text-wrap:pretty}
 a{color:inherit}
-.button,button{display:inline-flex;align-items:center;min-height:48px;padding:.6rem 1.2rem;border:0;background:var(--accent);color:var(--ground);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.button,button{display:inline-flex;align-items:center;min-height:48px;padding:.6rem 1.2rem;border:0;background:var(--accent);color:var(--ground);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:is(.button,button):active{background:var(--ink)}
 label{display:grid;gap:.4rem;font-weight:700}
 input{min-height:52px;width:min(100%,15em);padding:.4rem .8rem;border:2px solid var(--ink);border-radius:0;background:var(--ground);color:var(--ink);font:inherit}
 pre{margin:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:var(--ink);color:var(--ground);font-size:.85em}
@@ -230,6 +237,8 @@ inline void draw_one(double now) {
 
 inline bool open_window(int w, int h, Uint32 flags) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) return false;
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);   // smooth edges
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4);
     window = SDL_CreateWindow(running->title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
     if (window) canvas.sdl = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!canvas.sdl) return false;
@@ -252,6 +261,16 @@ EM_JS(void, kit_listen, (), {
         while (i < s.length - 1 && s[i + 1].offsetTop <= y) i++;
         return Math.max(0, Math.min(s.length - 1, i + (y - s[i].offsetTop) / (s[i].offsetHeight || 1)));
     }};
+    // The free space: beside the words on a wide screen, above them on a tall one. The same in every section.
+    k.space = () => {
+        const c = Module.canvas, w = c.clientWidth, h = c.clientHeight, s = k.sections;
+        if (w > h) {
+            const words = Math.max(...s.map(e => e.offsetLeft + e.offsetWidth));
+            return [(words + w) / 2, innerHeight / 2, Math.min((w - words) / 2 * .88, innerHeight * .42)];
+        }
+        const words = Math.min(...s.map(e => e.firstElementChild ? e.firstElementChild.offsetTop - e.offsetTop : h));
+        return [w / 2, words * .5, Math.max(20, Math.min(w * .43, words * .45))];
+    };
     const at = e => { k.x = e.clientX; k.y = e.clientY; };
     const away = () => { k.x = k.y = -1; };
     addEventListener('pointermove', at, {passive: true});
@@ -313,11 +332,11 @@ EM_JS(void, kit_listen, (), {
     document.documentElement.classList.add('live');
 });
 
-// Writes: width, height, screen density, scroll, pointer x, pointer y, less motion.
+// Writes: width, height, screen density, scroll, pointer x, pointer y, less motion, the free space.
 EM_JS(void, kit_look, (float* out), {
     const k = Module.kit, c = Module.canvas;
     HEAPF32.set([c.clientWidth, c.clientHeight, Math.min(devicePixelRatio || 1, 3), k.where(), k.x, k.y,
-                 matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 0], out >> 2);
+                 matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 0, ...k.space()], out >> 2);
 });
 
 extern "C" {
@@ -328,7 +347,7 @@ EMSCRIPTEN_KEEPALIVE inline void kit_typed(int i, const char* s) { running->type
 inline void set_text(const std::string& id, const std::string& text) { kit_set_text(id.c_str(), text.c_str()); }
 
 inline void web_frame() {
-    float in[7];
+    float in[10];
     kit_look(in);
     const float d = in[2], w = std::round(in[0] * d), h = std::round(in[1] * d);
     if (w < 1 || h < 1) return;
@@ -339,6 +358,9 @@ inline void web_frame() {
     frame.px = in[4] < 0 ? -1 : in[4] * d;
     frame.py = in[5] < 0 ? -1 : in[5] * d;
     frame.calm = in[6] > 0;
+    frame.cx = in[7] * d;
+    frame.cy = in[8] * d;
+    frame.room = in[9] * d;
     draw_one(emscripten_get_now() / 1000);
 }
 
@@ -380,6 +402,9 @@ inline int Site::run(int, char**) {
         SDL_GetRendererOutputSize(canvas.sdl, &w, &h);
         frame.w = float(w);
         frame.h = float(h);
+        frame.cx = frame.tall() ? w * .5f : w * .76f;
+        frame.cy = frame.tall() ? h * .25f : h * .5f;
+        frame.room = frame.tall() ? std::min(w * .43f, h * .2f) : std::min(w * .21f, h * .42f);
         draw_one(SDL_GetTicks64() / 1000.0);
     }
     return 0;

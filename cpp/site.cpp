@@ -76,8 +76,7 @@ static Point shape(int section, int i) {
 
 static void draw(Canvas& c, const Frame& f) {
     now = f.calm ? 0 : f.t;
-    const float size = f.tall() ? std::min(f.w * .43f, f.h * .23f) : std::min(f.w * .21f, f.h * .4f);
-    const float cx = f.tall() ? f.w * .5f : f.w * .75f, cy = f.tall() ? f.h * .27f : f.h * .5f;
+    const float size = f.room, cx = f.cx, cy = f.cy;   // the free space that the words leave
     const int from = int(f.scroll);
     const float part = f.scroll - from;
 

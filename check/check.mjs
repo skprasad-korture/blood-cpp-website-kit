@@ -36,7 +36,7 @@ const browser = await chromium.launch({
 const shots = join(dirname(fileURLToPath(import.meta.url)), 'shots');
 rmSync(shots, {recursive: true, force: true});
 mkdirSync(shots, {recursive: true});
-let passed = 0, failed = 0;
+let passed = 0, failed = 0, looks = 0;
 const say = (name, ok, more = '') => { ok ? passed++ : failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && more !== '' ? '  -> ' + more : ''}`); };
 const where = p => p.evaluate(() => {
     const s = [...document.querySelectorAll('main>section')];
@@ -72,16 +72,24 @@ async function visit(name, width, height, density, finger) {
             await finger1.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
         } else {
             await p.mouse.move(width * .2, height * .5);
-            for (let k = 0; k < 4; k++) { await p.mouse.wheel(0, 100 * way); await p.waitForTimeout(16); }
+            await Promise.all([1, 2, 3, 4].map(() => p.mouse.wheel(0, 100 * way)));
         }
-        await p.waitForTimeout(1900);
+        // Wait until the page has moved and stands still. A slow computer needs more time.
+        let last = -1, same = 0;
+        for (let k = 0; k < 40 && (same < 5 || k < 9); k++) {
+            await p.waitForTimeout(150);
+            const y = await p.evaluate(() => scrollY);
+            same = y === last ? same + 1 : 0;
+            last = y;
+        }
+        await p.waitForTimeout(500);
     };
-    const wrong = [], dead = [];
+    const wrong = [], dead = [], under = [];
     for (let i = 0; i < n; i++) {
         if (i) await move(1);
         if (!tall.length && await where(p) !== i) wrong.push(`${i} (is at ${await where(p)})`);
         const section = p.locator('main>section').nth(i);
-        for (const b of await section.locator('[data-click]').all()) finger ? await b.tap() : await b.click();
+        for (const b of await section.locator('[data-click]').all()) { finger ? await b.tap() : await b.click(); await p.waitForTimeout(700); }
         for (const box of await section.locator('[data-input]').all()) {
             await box.click();
             await p.keyboard.type('AB 1', {delay: 40});
@@ -90,10 +98,28 @@ async function visit(name, width, height, density, finger) {
             await p.waitForTimeout(900);
         }
         await p.screenshot({path: join(shots, `${name}-${i + 1}.png`)});
+        const boxes = await section.evaluate(s => [...s.querySelectorAll('h1,h2,p,label')].map(e => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return {x: b.x, y: b.y, w: b.width, h: b.height, t: e.textContent.slice(0, 24)}; }));
+        await p.evaluate(() => { document.querySelector('main').style.visibility = 'hidden'; });
+        const bare = (await p.screenshot()).toString('base64');
+        await p.evaluate(() => { document.querySelector('main').style.visibility = ''; });
+        under.push(...await p.evaluate(async ([png, boxes, d]) => {   // is there something of the picture behind these words?
+            const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+            const g = new OffscreenCanvas(i.width, i.height).getContext('2d');
+            g.drawImage(i, 0, 0);
+            return boxes.filter(b => {
+                const w = Math.floor(b.w * d), h = Math.floor(b.h * d);
+                if (w < 1 || h < 1) return false;
+                const a = g.getImageData(b.x * d, b.y * d, w, h).data;
+                let far = 0;
+                for (let k = 0; k < a.length; k += 4) if (Math.abs(a[k] - a[0]) + Math.abs(a[k + 1] - a[1]) + Math.abs(a[k + 2] - a[2]) > 60) far++;
+                return far > a.length / 4 * .005;
+            }).map(b => b.t);
+        }, [bare, boxes, density]));
     }
     say(`${name}: one flick = one section, forward`, !wrong.length, `wrong at ${wrong}`);
     if (n > 1 && !tall.length) { await move(-1); say(`${name}: one flick = one section, back`, await where(p) === n - 2, `is at ${await where(p)}`); }
-    say(`${name}: text boxes take real key presses`, !dead.length, dead.join(' | '));
+    if (under.length) { looks++; console.log(`LOOK  ${name}: the picture is behind these words, can you read them?  -> ${under.join(' | ')}`); }
+    if (await p.locator('[data-input]').count()) say(`${name}: text boxes take real key presses`, !dead.length, dead.join(' | '));
     say(`${name}: no errors`, !errors.length, errors.slice(0, 3).join(' | '));
     await context.close();
 }
@@ -121,8 +147,8 @@ async function without() {
     await calm.close();
 }
 
-await Promise.all([visit('laptop', 1440, 900, 1, false), visit('phone', 390, 844, 2, true), visit('small-phone', 375, 667, 2, true), without()]);
+await Promise.all([visit('laptop', 1440, 900, 1, false), visit('phone', 390, 844, 2, true), visit('small-phone', 375, 667, 2, true), visit('sideways', 844, 390, 2, true), without()]);
 await browser.close();
 server?.close();
-console.log(`\n${passed} passed, ${failed} failed. Now look at the pictures in check/shots: a program cannot see if a page is ugly.`);
+console.log(`\n${passed} passed, ${failed} failed, ${looks} to look at. Now look at the pictures in check/shots: a program cannot see if a page is ugly.`);
 process.exit(failed ? 1 : 0);

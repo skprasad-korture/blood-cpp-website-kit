@@ -3,7 +3,7 @@
 (async () => {
 const file = document.currentScript.dataset.wasm;
 const canvas = document.getElementById('canvas');
-const gl = canvas.getContext('webgl2', {antialias: false, alpha: false});
+const gl = canvas.getContext('webgl2', {antialias: true, alpha: false});
 const {instance} = await WebAssembly.instantiateStreaming(fetch(file), {});
 const blood = instance.exports;
 if (!gl) return;   // no graphics: the words are still there
@@ -37,7 +37,7 @@ gl.clearColor(ground[0], ground[1], ground[2], 1);
 const MAX = 600000;   // numbers in one frame: 200,000 corners
 blood.__wasm_call_ctors?.();
 const room = n => blood.blood_alloc(n, 16) >>> 0;
-const frameAt = room(32), outAt = room(MAX * 4), textAt = room(4096);
+const frameAt = room(44), outAt = room(MAX * 4), textAt = room(4096);
 const live = blood.kit_start();
 const bytes = s => {
     const b = new TextEncoder().encode(s), p = room(b.length || 1);
@@ -120,6 +120,17 @@ addEventListener('resize', () => {
 });
 
 
+// The free space: beside the words on a wide screen, above them on a tall one. The same in every section.
+const space = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w > h) {
+        const words = Math.max(...s.map(e => e.offsetLeft + e.offsetWidth));
+        return [(words + w) / 2, innerHeight / 2, Math.min((w - words) / 2 * .88, innerHeight * .42)];
+    }
+    const words = Math.min(...s.map(e => e.firstElementChild ? e.firstElementChild.offsetTop - e.offsetTop : h));
+    return [w / 2, words * .5, Math.max(20, Math.min(w * .43, words * .45))];
+};
+
 // ---- 60 times a second (the browser stops this when the tab is hidden)
 let first = 0, last = 0;
 const frame = now => {
@@ -130,10 +141,10 @@ const frame = now => {
     const w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d);
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
-    new Float32Array(blood.memory.buffer, frameAt, 8).set([w, h, now - first, Math.min(now - last, .05), here(),
-        x < 0 ? -1 : x * d, y < 0 ? -1 : y * d, still.matches ? 1 : 0]);
+    new Float32Array(blood.memory.buffer, frameAt, 11).set([w, h, now - first, Math.min(now - last, .05), here(),
+        x < 0 ? -1 : x * d, y < 0 ? -1 : y * d, still.matches ? 1 : 0, ...space().map(v => v * d)]);
     last = now;
-    const n = blood.kit_frame(live, frameAt, 8, outAt, MAX) >>> 0;
+    const n = blood.kit_frame(live, frameAt, 11, outAt, MAX) >>> 0;
     gl.uniform2f(gl.getUniformLocation(program, 'size'), w, h);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(blood.memory.buffer, outAt, n * 4), gl.STREAM_DRAW);
