@@ -1,6 +1,6 @@
 # Rules for coding agents
 
-This repo builds a website from one C++ file (`cpp/site.cpp`) or one Blood file (`blood/site.blood`).
+This repo builds a website from one Blood file (`blood/site.blood`) or one C++ file (`cpp/site.cpp`).
 To make a site for someone, follow `skills/build-a-website/SKILL.md`.
 
 ## Commands

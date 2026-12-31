@@ -2,7 +2,7 @@
 /// Change it, run ./build.sh, and put the dist folder online.
 namespace site
 
-priv const GITHUB: str = "https://github.com/skprasad-korture/cpp-website-kit"
+priv const GITHUB: str = "https://github.com/skprasad-korture/blood-cpp-website-kit"
 priv const DOTS: u64 = 3000
 priv const GROUND: kit.Color = kit.Color { r: 242.0, g: 234.0, b: 234.0 }
 priv const INK: kit.Color = kit.Color { r: 58.0, g: 14.0, b: 22.0 }
@@ -214,7 +214,7 @@ pub fn page() -> kit.Page {
     p.text("The same Blood file is compiled twice. One program writes this page. The other draws the dots. So search engines and screen readers get the words, and the page can be read without JavaScript.")
 
     p.section("yours", "Make yours.")
-    p.code("git clone $GITHUB\ncd cpp-website-kit\n./blood/build.sh")
+    p.code("git clone $GITHUB\ncd blood-cpp-website-kit\n./blood/build.sh")
     p.text("Change site.blood and build again. Any static host can serve the dist folder.")
     // The credit of the example site. Put your own here.
     p.raw("<p style=\"font-size:.85em\">Made by S K Prasad. The website of the game <a href=\"https://the-spark.amplify.app\">The Spark</a> runs C++.</p>")

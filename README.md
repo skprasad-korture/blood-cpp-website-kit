@@ -1,15 +1,17 @@
-# C++ website kit
+# Build a website in Blood or C++
 
-**Write a website in C++. Or in Blood.** One file makes the words, the buttons and the live picture. The result is a folder of static files that any host can serve.
+One file makes the words, the buttons and the live picture. The result is a folder of static files that any host can serve.
 
 ![The example site: words on the left, 3,000 moving dots on the right](docs/example.png)
 
 | | Example site | Source |
 |---|---|---|
-| C++ | [open it](https://cpp-website-kit.amplify.app) | [`cpp/site.cpp`](cpp/site.cpp) |
 | Blood | [open it](https://blood-website-kit.amplify.app) | [`blood/site.blood`](blood/site.blood) |
+| C++ | [open it](https://cpp-website-kit.amplify.app) | [`cpp/site.cpp`](cpp/site.cpp) |
 
 > [!NOTE]
+> [Blood](https://github.com/anomalyco/blood) is still an early version. When the language changes, the Blood part of this kit can break. The C++ part does not depend on it.
+>
 > This is a new kit for one-page sites with a live picture: a launch page, a portfolio, a game page. It is not for a blog with 200 posts, and it is not faster than plain HTML. Please do not rewrite your bank in it.
 
 Made by S K Prasad. The website of the game [The Spark](https://the-spark.amplify.app) runs C++ behind the words too.
@@ -19,39 +21,47 @@ Made by S K Prasad. The website of the game [The Spark](https://the-spark.amplif
 Paste this into your agent:
 
 ```text
-Clone https://github.com/skprasad-korture/cpp-website-kit and read AGENTS.md.
-Then build me a website in C++ about: <say what it is about>.
+Clone https://github.com/skprasad-korture/blood-cpp-website-kit and read AGENTS.md.
+Then build me a website in <Blood or C++> about: <say what it is about>.
 ```
 
-Change "in C++" to "in Blood" if you like. The repo has the rules, a [skill](skills/build-a-website/SKILL.md) and a [check tool](check/check.mjs), so the agent can see its own mistakes before you do.
+The repo has the rules, a [skill](skills/build-a-website/SKILL.md) and a [check tool](check/check.mjs), so the agent can see its own mistakes before you do.
 
 ## Made by an agent from one sentence
 
 We gave a fresh coding agent only this repo and one short request. It wrote these two sites. The clock shop and the supper club are invented.
 
-| "Nila Clocks, a two-person workshop in Kochi that repairs old wall clocks" | "Tide Table, a free evening where 12 strangers cook one fish curry" |
+| "Tide Table, a free evening where 12 strangers cook one fish curry" | "Nila Clocks, a two-person workshop in Kochi that repairs old wall clocks" |
 |---|---|
-| ![A wall clock whose door opens on moving gears](examples/clock-repair/picture.png) | ![A red curry pot with 12 bowls around it](examples/supper-club/picture.png) |
-| C++, [the file](examples/clock-repair/site.cpp) | Blood, [the file](examples/supper-club/site.blood) |
+| ![A red curry pot with 12 bowls around it](examples/supper-club/picture.png) | ![A wall clock whose door opens on moving gears](examples/clock-repair/picture.png) |
+| Blood, [the file](examples/supper-club/site.blood) | C++, [the file](examples/clock-repair/site.cpp) |
 
 Those agents also told us what was wrong with the kit. We repaired it, and that is the version you have. In the two files we then changed only the lines that place the picture, and one link.
 
 ## Start by hand
 
-You need [Emscripten](https://emscripten.org/docs/getting_started/downloads.html), the C++ compiler for the browser:
+**In Blood.** You need [Blood](https://github.com/anomalyco/blood) 0.0.28, `clang` and `wasm-ld` (the `lld` package):
+
+```sh
+git clone https://github.com/skprasad-korture/blood-cpp-website-kit && cd blood-cpp-website-kit
+./blood/build.sh
+python3 -m http.server -d blood/dist 8000    # open http://localhost:8000
+```
+
+**In C++.** You need [Emscripten](https://emscripten.org/docs/getting_started/downloads.html), the C++ compiler for the browser:
 
 ```sh
 git clone https://github.com/emscripten-core/emsdk && ./emsdk/emsdk install latest && ./emsdk/emsdk activate latest
 . ./emsdk/emsdk_env.sh
 
-git clone https://github.com/skprasad-korture/cpp-website-kit && cd cpp-website-kit
+git clone https://github.com/skprasad-korture/blood-cpp-website-kit && cd blood-cpp-website-kit
 ./cpp/build.sh
 python3 -m http.server -d cpp/dist 8000      # open http://localhost:8000
 ```
 
-For Blood you need [Blood](https://github.com/anomalyco/blood) 0.0.28, `clang` and `wasm-ld` (the `lld` package). Then run `./blood/build.sh`.
-
 ## What you write
+
+This is the C++ version. The Blood version has the same parts: see [`blood/site.blood`](blood/site.blood).
 
 ```cpp
 #include "kit.h"
@@ -101,23 +111,23 @@ The same file is compiled twice. The first program prints the page and is thrown
 
 | | |
 |---|---|
-| `cpp/kit.h` | The whole C++ kit in one header. It is in your folder, so change it when you want. |
-| `cpp/site.cpp` | The example site. Start here. |
-| `blood/` | The same kit and the same site in Blood. |
+| `blood/site.blood` | The example site in Blood. Start here for Blood. |
+| `cpp/site.cpp` | The same site in C++. Start here for C++. |
+| `blood/kit.blood`, `blood/kit.js`, `cpp/kit.h` | The kit itself. It is in your folder, so change it when you want. |
 | `AGENTS.md`, `skills/` | The rules and the steps for a coding agent. |
 | `check/` | Opens your site in Chrome and uses it with a real wheel, a finger and keys. |
-| `examples/` | Two sites made by an agent. To try one, copy it over `cpp/site.cpp` or `blood/site.blood`. |
+| `examples/` | Two sites made by an agent. To try one, copy it over `blood/site.blood` or `cpp/site.cpp`. |
 | `docs/` | How it was done, and how to put your site online. |
 
-## C++ or Blood?
+## Blood or C++?
 
-| The example site | C++ | Blood |
+| The example site | Blood | C++ |
 |---|---|---|
-| Lines you write | 174 | 222 |
-| WebAssembly after gzip | 177 KB | 23 KB |
-| JavaScript after gzip | 37 KB | 3 KB |
-| What it stands on | SDL2, a library that many games use | Nothing. The kit talks to WebGL itself |
-| Will it still build in a year? | Very likely | Blood is early pre-alpha and changes often |
+| Lines you write | 222 | 174 |
+| WebAssembly after gzip | 23 KB | 177 KB |
+| JavaScript after gzip | 3 KB | 37 KB |
+| What it stands on | Nothing. The kit talks to WebGL itself | SDL2, a library that many games use |
+| Will it still build in a year? | Blood is early pre-alpha and changes often | Very likely |
 
 The C++ site is larger because SDL2 comes with it. In return you get what SDL2 can draw.
 
@@ -132,7 +142,7 @@ The C++ site is larger because SDL2 comes with it. In return you get what SDL2 c
 
 ## Questions and changes
 
-One person looks after this kit, with coding agents. Open an issue if something breaks: say which browser, and paste what `check/` printed. Small repairs are welcome. For a big change, ask first. `kit.h` is in your folder, so you never have to wait for us.
+One person looks after this kit, with coding agents. Open an issue if something breaks: say which browser, and paste what `check/` printed. Small repairs are welcome. For a big change, ask first. The kit is in your folder, so you never have to wait for us.
 
 ## Licence
 

@@ -1,9 +1,9 @@
 ---
 name: build-a-website
-description: Build a one-page website in C++ or Blood with this kit, with real HTML words and a live picture that reacts to scroll, pointer and buttons. Use when someone asks for a website, a landing page or a portfolio in C++ or Blood, or wants to change a site made with cpp-website-kit.
+description: Build a one-page website in Blood or C++ with this kit, with real HTML words and a live picture that reacts to scroll, pointer and buttons. Use when someone asks for a website, a landing page or a portfolio in Blood or C++, or wants to change a site made with blood-cpp-website-kit.
 ---
 
-# Build a website in C++ or Blood
+# Build a website in Blood or C++
 
 Read `AGENTS.md` in the repo first. It has the commands and the rules.
 

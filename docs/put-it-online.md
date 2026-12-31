@@ -4,7 +4,7 @@ The `dist` folder is the whole site: static files, no server. Any static host wo
 
 ## AWS Amplify
 
-Both example sites are there: [C++](https://cpp-website-kit.amplify.app) and [Blood](https://blood-website-kit.amplify.app). We used AWS CLI 2.44.5. Change `my-site` to your own name:
+Both example sites are there: [Blood](https://blood-website-kit.amplify.app) and [C++](https://cpp-website-kit.amplify.app). We used AWS CLI 2.44.5. Change `my-site` to your own name:
 
 ```sh
 export CI=true                                   # the command asks no questions

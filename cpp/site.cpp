@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
     s.section("start")
         .title("This website is written in C++.")
         .text("The words, the buttons and the moving dots all come from one C++ file. You can take the kit and write yours.")
-        .link("Get the kit", "https://github.com/skprasad-korture/cpp-website-kit");
+        .link("Get the kit", "https://github.com/skprasad-korture/blood-cpp-website-kit");
 
     s.section("scroll")
         .title("You scroll. C++ moves the dots.")
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
 
     s.section("yours")
         .title("Make yours.")
-        .code("git clone https://github.com/skprasad-korture/cpp-website-kit\ncd cpp-website-kit\n./cpp/build.sh")
+        .code("git clone https://github.com/skprasad-korture/blood-cpp-website-kit\ncd blood-cpp-website-kit\n./cpp/build.sh")
         .text("Change site.cpp and build again. Any static host can serve the dist folder.")
         // The credit of the example site. Put your own here.
         .raw(R"(<p style="font-size:.85em">Made by S K Prasad. The website of the game <a href="https://the-spark.amplify.app">The Spark</a> runs C++ too.</p>)");
