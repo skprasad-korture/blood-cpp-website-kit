@@ -4,16 +4,14 @@ The `dist` folder is the whole site: static files, no server. Any static host wo
 
 ## AWS Amplify
 
+Both example sites are there: [C++](https://cpp-website-kit.amplify.app) and [Blood](https://blood-website-kit.amplify.app). We used AWS CLI 2.44.5. Change `my-site` to your own name:
+
 ```sh
-cd cpp/dist && zip -r ../site.zip . && cd ..
-aws amplify create-app --name my-site
-aws amplify create-branch --app-id APP_ID --branch-name main
-aws amplify create-deployment --app-id APP_ID --branch-name main      # gives a jobId and a zipUploadUrl
-curl -T site.zip "ZIP_UPLOAD_URL"
-aws amplify start-deployment --app-id APP_ID --branch-name main --job-id JOB_ID
+export CI=true                                   # the command asks no questions
+aws amplifygen3 deploy --app my-site --prebuilt cpp/dist -e production
 ```
 
-The files must be at the top of the zip, not inside a `dist` folder. AMPLIFY_TESTED
+The first deploy makes the app. You do not need a config file. "No supported framework detected" is not an error here. If your line is slow, add `--cli-connect-timeout 300 --cli-read-timeout 300`: we used both. Amplify sends `.wasm` files with the correct type.
 
 ## Other hosts
 

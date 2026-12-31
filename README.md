@@ -6,8 +6,8 @@
 
 | | Example site | Source |
 |---|---|---|
-| C++ | [open it](https://CPP_LIVE) | [`cpp/site.cpp`](cpp/site.cpp) |
-| Blood | [open it](https://BLOOD_LIVE) | [`blood/site.blood`](blood/site.blood) |
+| C++ | [open it](https://cpp-website-kit.amplify.app) | [`cpp/site.cpp`](cpp/site.cpp) |
+| Blood | [open it](https://blood-website-kit.amplify.app) | [`blood/site.blood`](blood/site.blood) |
 
 > [!NOTE]
 > This is a new kit for one-page sites with a live picture: a launch page, a portfolio, a game page. It is not for a blog with 200 posts, and it is not faster than plain HTML. Please do not rewrite your bank in it.
@@ -123,7 +123,8 @@ The C++ site is larger because SDL2 comes with it. In return you get what SDL2 c
 
 - One page per site. For more pages, build more folders.
 - The picture is made of triangles that you draw. There are circles, lines and squares, but no 3D model loader and no text in the picture.
-- Tested in Chrome, at laptop and phone sizes. LIVE_TESTED
+- Tested in Chrome, at laptop and phone sizes, and live on AWS Amplify. There we also opened both sites in Playwright's WebKit, the engine that Safari uses. Not tested yet: a real phone, Safari itself, Firefox.
+- In a browser with no JavaScript or no WebGL, the words stay but the buttons and text boxes that call your code are hidden.
 - The words of the kit's page are in English. Change `lang` in C++, or `kit.blood` in Blood.
 
 ## Questions and changes
