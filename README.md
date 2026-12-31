@@ -126,6 +126,10 @@ The C++ site is larger because SDL2 comes with it. In return you get what SDL2 c
 - Tested in Chrome, at laptop and phone sizes. LIVE_TESTED
 - The words of the kit's page are in English. Change `lang` in C++, or `kit.blood` in Blood.
 
+## Questions and changes
+
+One person looks after this kit, with coding agents. Open an issue if something breaks: say which browser, and paste what `check/` printed. Small repairs are welcome. For a big change, ask first. `kit.h` is in your folder, so you never have to wait for us.
+
 ## Licence
 
 MIT. The C++ build puts [SDL2](https://github.com/libsdl-org/SDL) (zlib licence) and parts of [Emscripten](https://github.com/emscripten-core/emscripten) (MIT) in your site. Both let you use them in anything, also for money.
