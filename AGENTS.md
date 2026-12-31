@@ -35,6 +35,7 @@ Most of these broke our own site first.
 7. **No CSS `filter` or `blur` over the picture.** On one test phone it made 16 to 18 of 100 pictures late, against 3 to 7 without it.
 8. **Do not make memory in the draw function** if you can keep it between pictures.
 9. **No sound at the start.** Browsers block it and people hate it.
+10. **The page must work without the picture.** Some browsers have their graphics turned off. Then the kit shows a note and your draw function still runs, but nobody sees it. So never put something that people need only in the picture. If the site is not in English, translate the four `note` texts too. In C++, `canvas.sdl` is empty then: test it before you use it.
 
 ## Before you say it is done
 

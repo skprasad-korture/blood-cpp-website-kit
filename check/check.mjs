@@ -147,7 +147,71 @@ async function without() {
     await calm.close();
 }
 
-await Promise.all([visit('laptop', 1440, 900, 1, false), visit('phone', 390, 844, 2, true), visit('small-phone', 375, 667, 2, true), visit('sideways', 844, 390, 2, true), without()]);
+// A visitor whose browser cannot draw: from the start, and in the middle of a visit.
+async function noGraphics() {
+    const blind = await chromium.launch({...(chrome ? {executablePath: chrome} : {channel: 'chrome'}), args: ['--disable-3d-apis']});
+    const note = p => p.locator('#kit-note');
+    for (const [name, width, height] of [['laptop', 1440, 900], ['small-phone', 375, 667], ['sideways', 844, 390]]) {
+        const p = await blind.newPage({viewport: {width, height}}), errors = [];
+        p.on('pageerror', e => errors.push(e.message));
+        await p.goto(url);
+        await p.waitForSelector('html.live', {timeout: 20000}).catch(() => {});
+        say(`${name}, no graphics: a note says so`, await note(p).isVisible().catch(() => false));
+        await p.screenshot({path: join(shots, `no-graphics-${name}.png`)});
+        const dead = [];
+        for (const b of await p.locator('main button, main a, main input').all()) {
+            await b.scrollIntoViewIfNeeded();
+            await p.waitForTimeout(700);
+            // Playwright refuses to click something that is hidden or has the note on top of it.
+            await b.click({trial: true, timeout: 3000}).catch(() => dead.push(''));
+            if (dead.at(-1) === '') { dead.pop(); dead.push(await b.textContent()); continue; }
+            if (await b.getAttribute('data-click') !== null) await b.click();
+            if (await b.getAttribute('data-input') !== null) { await b.click(); await p.keyboard.type('AB 1', {delay: 30}); if (!(await b.inputValue()).startsWith('A')) dead.push('text box'); }
+        }
+        say(`${name}, no graphics: buttons, links and text boxes still work`, !dead.length && !errors.length, [...dead, ...errors].join(' | '));
+        const on = await p.evaluate(() => {
+            const a = document.getElementById('kit-note'), n = a.getBoundingClientRect(), out = [];
+            for (const s of document.querySelectorAll('main>section')) {
+                if (s.offsetHeight > innerHeight + 1) continue;
+                const top = s.getBoundingClientRect().top;
+                for (const e of s.children) {
+                    const range = document.createRange(); range.selectNodeContents(e);
+                    const r = range.getBoundingClientRect();
+                    if (r.left < n.right && r.right > n.left && r.top - top < n.bottom && r.bottom - top > n.top) out.push(e.textContent.slice(0, 24));
+                }
+            }
+            return out;
+        });
+        say(`${name}, no graphics: the note is not on top of the words`, !on.length, on.join(' | '));
+        await note(p).locator('button').click();
+        say(`${name}, no graphics: the note can be closed`, !await note(p).isVisible());
+        await p.close();
+    }
+    await blind.close();
+
+    const p = await browser.newPage({viewport: {width: 1000, height: 700}}), errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    await p.goto(url);
+    await p.waitForSelector('html.live', {timeout: 20000}).catch(() => {});
+    await p.waitForTimeout(800);
+    const quiet = !await note(p).isVisible();
+    const lose = await p.evaluateHandle(() => { const c = document.getElementById('canvas'); return (c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context'); });
+    await lose.evaluate(e => e.loseContext());
+    await p.waitForTimeout(2500);
+    say('graphics stop in the middle: the note comes, and not before', quiet && await note(p).isVisible());
+    await lose.evaluate(e => e.restoreContext());
+    await p.waitForTimeout(1500);
+    const colors = await p.evaluate(async png => {   // is there a picture again?
+        const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob()), g = new OffscreenCanvas(i.width, i.height).getContext('2d');
+        g.drawImage(i, 0, 0);
+        const a = new Uint32Array(g.getImageData(0, 0, i.width, i.height).data.buffer);
+        return new Set(a).size;
+    }, (await p.addStyleTag({content: 'main{visibility:hidden}'}).then(() => p.screenshot())).toString('base64'));
+    say('graphics come back: the note goes and the picture is there', !await note(p).isVisible() && colors > 1 && !errors.length, `${colors} colours, ${errors.join(' | ')}`);
+    await p.close();
+}
+
+await Promise.all([noGraphics(), visit('laptop', 1440, 900, 1, false), visit('phone', 390, 844, 2, true), visit('small-phone', 375, 667, 2, true), visit('sideways', 844, 390, 2, true), without()]);
 await browser.close();
 server?.close();
 console.log(`\n${passed} passed, ${failed} failed, ${looks} to look at. Now look at the pictures in check/shots: a program cannot see if a page is ugly.`);

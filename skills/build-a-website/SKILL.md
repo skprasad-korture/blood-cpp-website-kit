@@ -83,6 +83,7 @@ npm install --prefix check       # once
 Fix every FAIL and look at every LOOK. Then open the pictures in `check/shots` and ask:
 
 - Does the picture sit on top of any words, or look cut off?
+- In the `no-graphics-...` pictures: does the page still make sense without the moving picture?
 - Would a stranger know in 5 seconds what this is and what to do?
 - Does the picture belong to this subject, or could it be on any site?
 

@@ -106,6 +106,12 @@ pub struct Page {
     pub css: str = ""
     pub body: str = ""
     pub sections: u64 = 0
+    /// A visitor whose browser cannot draw sees this note. Everything else on the page still works.
+    pub note: str = "The moving picture is off, because this browser's graphics are turned off or missing."
+    /// For Chrome, Edge and others like them, on a computer.
+    pub note_chrome: str = "To turn them on: type chrome://settings/system in the address bar, switch on \"Use graphics acceleration when available\", then start the browser again."
+    pub note_other: str = "To turn them on: look for \"hardware acceleration\" in the browser settings, or try a different browser."
+    pub note_close: str = "Close"
 }
 
 pub fn escape(s: str) -> str {
@@ -165,7 +171,8 @@ pub fn Page.html(p: Page, version: str) -> str {
     o.push("</style>\n</head>\n<body>\n<canvas id=\"canvas\" aria-hidden=\"true\"></canvas>\n<main>\n")
     o.push(p.body)
     if p.sections > 0 { o.push("</section>\n") }
-    o.push("</main>\n<script src=\"kit.js$v\" data-wasm=\"site.wasm$v\" async></script>\n</body>\n</html>\n")
+    o.push("</main>\n<aside id=\"kit-note\" role=\"status\" hidden><p>${escape(p.note)}</p><p data-chrome hidden>${escape(p.note_chrome)}</p>")
+    o.push("<p data-other>${escape(p.note_other)}</p><button>${escape(p.note_close)}</button></aside>\n<script src=\"kit.js$v\" data-wasm=\"site.wasm$v\" async></script>\n</body>\n</html>\n")
     o
 }
 
@@ -188,6 +195,12 @@ label{display:grid;gap:.4rem;font-weight:700}
 input{min-height:52px;width:min(100%,15em);padding:.4rem .8rem;border:2px solid var(--ink);border-radius:0;background:var(--ground);color:var(--ink);font:inherit}
 pre{margin:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:var(--ink);color:var(--ground);font-size:.85em}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+/* The note for a browser that cannot draw. It stands where the picture would be. */
+#kit-note{position:fixed;z-index:1;left:calc(52vw + 1rem);right:max(4vw,16px);top:50%;transform:translateY(-50%);max-width:26em;margin:auto;padding:1rem 1.2rem;background:var(--ground);border:2px solid var(--ink);font-size:.9em;line-height:1.4}
+#kit-note[hidden],#kit-note [hidden]{display:none}
+#kit-note p{margin:0 0 .6rem}
+#kit-note button{min-height:44px}
+@media (max-aspect-ratio:1/1){#kit-note{left:16px;right:16px;top:max(12px,env(safe-area-inset-top));transform:none;padding:.7rem .9rem;font-size:.8em}}
 /* These need Blood, so they stay hidden until Blood is running. */
 html:not(.live) [data-click],html:not(.live) [data-live]{visibility:hidden}
 "#

@@ -47,9 +47,10 @@ struct Frame {
 // Collects triangles and sends them to the graphics chip in one go. What you draw later is on top.
 class Canvas {
 public:
-    SDL_Renderer* sdl = nullptr;   // everything else SDL2 can draw. Call flush() before you use it.
+    SDL_Renderer* sdl = nullptr;   // everything else SDL2 can draw. Call flush() before you use it. Empty when the browser cannot draw.
 
     void clear(Color c) {
+        if (!sdl) return;
         SDL_SetRenderDrawColor(sdl, c.r, c.g, c.b, 255);
         SDL_RenderClear(sdl);
     }
@@ -80,7 +81,7 @@ public:
         tri(x1 + nx, y1 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny, c);
     }
     void flush() {
-        if (!v_.empty()) SDL_RenderGeometry(sdl, nullptr, v_.data(), int(v_.size()), nullptr, 0);
+        if (sdl && !v_.empty()) SDL_RenderGeometry(sdl, nullptr, v_.data(), int(v_.size()), nullptr, 0);
         v_.clear();
     }
 private:
@@ -147,6 +148,12 @@ struct Site {
     Color ground{255, 255, 255}, ink{20, 20, 20}, accent{0, 90, 200};
     std::function<void(Canvas&, const Frame&)> draw;
 
+    // A visitor whose browser cannot draw sees this note. Everything else on the page still works.
+    std::string note = "The moving picture is off, because this browser's graphics are turned off or missing.";
+    std::string note_chrome = "To turn them on: type chrome://settings/system in the address bar, switch on \"Use graphics acceleration when available\", then start the browser again.";   // Chrome, Edge and others like them, on a computer
+    std::string note_other = "To turn them on: look for \"hardware acceleration\" in the browser settings, or try a different browser.";
+    std::string note_close = "Close";
+
     // The reference stays good only until the next call to section().
     Section& section(const std::string& id) {
         sections_.push_back({id, "", &clicks_, &inputs_, sections_.empty()});
@@ -202,12 +209,19 @@ label{display:grid;gap:.4rem;font-weight:700}
 input{min-height:52px;width:min(100%,15em);padding:.4rem .8rem;border:2px solid var(--ink);border-radius:0;background:var(--ground);color:var(--ink);font:inherit}
 pre{margin:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:var(--ink);color:var(--ground);font-size:.85em}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+/* The note for a browser that cannot draw. It stands where the picture would be. */
+#kit-note{position:fixed;z-index:1;left:calc(52vw + 1rem);right:max(4vw,16px);top:50%;transform:translateY(-50%);max-width:26em;margin:auto;padding:1rem 1.2rem;background:var(--ground);border:2px solid var(--ink);font-size:.9em;line-height:1.4}
+#kit-note[hidden],#kit-note [hidden]{display:none}
+#kit-note p{margin:0 0 .6rem}
+#kit-note button{min-height:44px}
+@media (max-aspect-ratio:1/1){#kit-note{left:16px;right:16px;top:max(12px,env(safe-area-inset-top));transform:none;padding:.7rem .9rem;font-size:.8em}}
 /* These need C++, so they stay hidden until C++ is running. */
 html:not(.live) [data-click],html:not(.live) [data-live]{visibility:hidden}
 )CSS";
     o += css + "</style>\n</head>\n<body>\n<canvas id=\"canvas\" aria-hidden=\"true\"></canvas>\n<main>\n";
     for (auto& s : sections_) o += "<section id=\"" + escape(s.id) + "\">" + s.html + "</section>\n";
-    o += "</main>\n<script>var Module={canvas:document.getElementById('canvas'),"
+    o += "</main>\n<aside id=\"kit-note\" role=\"status\" hidden><p>" + escape(note) + "</p><p data-chrome hidden>" + escape(note_chrome) +
+         "</p><p data-other>" + escape(note_other) + "</p><button>" + escape(note_close) + "</button></aside>\n<script>var Module={canvas:document.getElementById('canvas'),"
          "locateFile:function(f){return f+'" + v + "'}}</script>\n<script src=\"site.js" + v +
          "\" async></script>\n</body>\n</html>\n";
     return o;
@@ -232,7 +246,13 @@ inline void draw_one(double now) {
     last = now;
     running->draw(canvas, frame);
     canvas.flush();
-    SDL_RenderPresent(canvas.sdl);
+    if (canvas.sdl) SDL_RenderPresent(canvas.sdl);
+}
+
+inline bool open_renderer() {
+    canvas.sdl = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (canvas.sdl) SDL_SetRenderDrawBlendMode(canvas.sdl, SDL_BLENDMODE_BLEND);
+    return canvas.sdl;
 }
 
 inline bool open_window(int w, int h, Uint32 flags) {
@@ -240,10 +260,7 @@ inline bool open_window(int w, int h, Uint32 flags) {
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);   // smooth edges
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4);
     window = SDL_CreateWindow(running->title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
-    if (window) canvas.sdl = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (!canvas.sdl) return false;
-    SDL_SetRenderDrawBlendMode(canvas.sdl, SDL_BLENDMODE_BLEND);
-    return true;
+    return window && open_renderer();
 }
 
 #ifdef __EMSCRIPTEN__
@@ -254,7 +271,7 @@ EM_JS(void, kit_set_text, (const char* id, const char* text), {
 });
 
 // The browser owns the page. This is all the JavaScript between it and C++.
-EM_JS(void, kit_listen, (), {
+EM_JS(void, kit_listen, (int canDraw), {
     const k = Module.kit = {x: -1, y: -1, sections: [...document.querySelectorAll('main>section')], where() {
         const s = k.sections, y = scrollY;   // 1.5 = halfway between the second and the third section
         let i = 0;
@@ -329,6 +346,28 @@ EM_JS(void, kit_listen, (), {
         wide = innerWidth;
     });
 
+    // The graphics can be off from the start, or stop in the middle of a visit. Then the note comes, and the rest goes on.
+    const note = document.getElementById('kit-note');
+    note.querySelector('button').addEventListener('click', () => { note.hidden = true; });
+    const picture = on => {
+        Module.canvas.style.visibility = on ? 'visible' : 'hidden';
+        const chrome = /Chrome[/]/.test(navigator.userAgent) && !/Mobile|Android/.test(navigator.userAgent);
+        note.querySelector('[data-chrome]').hidden = !chrome;
+        note.querySelector('[data-other]').hidden = chrome;
+        note.hidden = on;
+    };
+    if (!canDraw) picture(false);
+    let wait = 0;
+    Module.canvas.addEventListener('webglcontextlost', e => {
+        e.preventDefault();   // ask the browser to give the graphics back
+        _kit_graphics(0);
+        wait = setTimeout(picture, 1500, false);   // often they are back at once
+    });
+    Module.canvas.addEventListener('webglcontextrestored', () => {
+        clearTimeout(wait);
+        picture(_kit_graphics(1));
+    });
+
     document.documentElement.classList.add('live');
 });
 
@@ -342,6 +381,14 @@ EM_JS(void, kit_look, (float* out), {
 extern "C" {
 EMSCRIPTEN_KEEPALIVE inline void kit_click(int i) { running->click(i); }
 EMSCRIPTEN_KEEPALIVE inline void kit_typed(int i, const char* s) { running->typed(i, s); }
+// The browser took the graphics away (0) or gives them back (1). Without them your draw function still runs,
+// but nothing it draws is seen.
+EMSCRIPTEN_KEEPALIVE inline int kit_graphics(int on) {
+    if (canvas.sdl) SDL_DestroyRenderer(canvas.sdl);
+    canvas.sdl = nullptr;
+    frame.w = frame.h = 0;   // set the size again
+    return on && window && open_renderer();
+}
 }
 
 inline void set_text(const std::string& id, const std::string& text) { kit_set_text(id.c_str(), text.c_str()); }
@@ -351,7 +398,7 @@ inline void web_frame() {
     kit_look(in);
     const float d = in[2], w = std::round(in[0] * d), h = std::round(in[1] * d);
     if (w < 1 || h < 1) return;
-    if (w != frame.w || h != frame.h) SDL_SetWindowSize(window, int(w), int(h));
+    if (window && (w != frame.w || h != frame.h)) SDL_SetWindowSize(window, int(w), int(h));
     frame.w = w;
     frame.h = h;
     frame.scroll = in[3];
@@ -369,14 +416,14 @@ inline int Site::run(int, char**) {
     running = &keep;
     // SDL normally takes every key press on the page. Then nobody can type in a text box.
     SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
-    if (!open_window(16, 16, SDL_WINDOW_RESIZABLE)) return 1;   // no graphics: the words are still there
+    const bool can_draw = open_window(16, 16, SDL_WINDOW_RESIZABLE);
     // SDL also listens for the wheel and for fingers on the canvas, and that disturbs normal scrolling.
     emscripten_set_wheel_callback("#canvas", nullptr, false, nullptr);
     emscripten_set_touchstart_callback("#canvas", nullptr, false, nullptr);
     emscripten_set_touchmove_callback("#canvas", nullptr, false, nullptr);
     emscripten_set_touchend_callback("#canvas", nullptr, false, nullptr);
     emscripten_set_touchcancel_callback("#canvas", nullptr, false, nullptr);
-    kit_listen();
+    kit_listen(can_draw);
     emscripten_set_main_loop(web_frame, 0, false);   // the browser stops this when the tab is hidden
     return 0;
 }
