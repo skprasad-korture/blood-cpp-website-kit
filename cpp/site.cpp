@@ -164,9 +164,11 @@ int main(int argc, char** argv) {
               "So search engines and screen readers get the words, and the page can be read without JavaScript.");
 
     s.section("yours")
-        .title("Now make yours.")
-        .code("git clone https://github.com/skprasad-korture/cpp-website-kit\ncd cpp-website-kit/cpp\n./build.sh")
-        .text("Change site.cpp and build again. The dist folder is your website. Any host for static files can serve it.");
+        .title("Make yours.")
+        .code("git clone https://github.com/skprasad-korture/cpp-website-kit\ncd cpp-website-kit\n./cpp/build.sh")
+        .text("Change site.cpp and build again. Any static host can serve the dist folder.")
+        // The credit of the example site. Put your own here.
+        .raw(R"(<p style="font-size:.85em">Made by S K Prasad. The website of the game <a href="https://the-spark.amplify.app">The Spark</a> runs C++ too.</p>)");
 
     return s.run(argc, argv);
 }

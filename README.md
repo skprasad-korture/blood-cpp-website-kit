@@ -12,6 +12,8 @@
 > [!NOTE]
 > This is a new kit for one-page sites with a live picture: a launch page, a portfolio, a game page. It is not for a blog with 200 posts, and it is not faster than plain HTML. Please do not rewrite your bank in it.
 
+Made by S K Prasad. The website of the game [The Spark](https://the-spark.amplify.app) runs C++ behind the words too.
+
 ## Start with your coding agent
 
 Paste this into your agent:
@@ -111,7 +113,7 @@ The same file is compiled twice. The first program prints the page and is thrown
 
 | The example site | C++ | Blood |
 |---|---|---|
-| Lines you write | 172 | 220 |
+| Lines you write | 174 | 222 |
 | WebAssembly after gzip | 176 KB | 23 KB |
 | JavaScript after gzip | 36 KB | 3 KB |
 | What it stands on | SDL2, a library that many games use | Nothing. The kit talks to WebGL itself |
