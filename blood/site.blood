@@ -217,6 +217,6 @@ pub fn page() -> kit.Page {
     p.code("git clone $GITHUB\ncd cpp-website-kit\n./blood/build.sh")
     p.text("Change site.blood and build again. Any static host can serve the dist folder.")
     // The credit of the example site. Put your own here.
-    p.raw("<p style=\"font-size:.85em\">Made by S K Prasad. The website of the game <a href=\"https://the-spark.amplify.app\">The Spark</a> runs C++ too.</p>")
+    p.raw("<p style=\"font-size:.85em\">Made by S K Prasad. The website of the game <a href=\"https://the-spark.amplify.app\">The Spark</a> runs C++.</p>")
     p
 }
