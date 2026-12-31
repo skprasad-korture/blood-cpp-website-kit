@@ -111,7 +111,7 @@ The same file is compiled twice. The first program prints the page and is thrown
 
 | The example site | C++ | Blood |
 |---|---|---|
-| Lines you write | 173 | 220 |
+| Lines you write | 172 | 220 |
 | WebAssembly after gzip | 176 KB | 23 KB |
 | JavaScript after gzip | 36 KB | 3 KB |
 | What it stands on | SDL2, a library that many games use | Nothing. The kit talks to WebGL itself |

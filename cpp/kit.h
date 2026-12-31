@@ -189,7 +189,7 @@ body{margin:0}
 /* The picture is as tall as the screen with the browser bars hidden, so the bars never stretch it. */
 #canvas{position:fixed!important;left:0;top:0;width:100%!important;height:100lvh!important;pointer-events:none}
 main{position:relative}
-section{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1.1rem;padding:2rem max(6vw,20px);width:min(100%,52vw)}
+section{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1.1rem;padding:2rem max(6vw,20px);padding-left:max(6vw,20px,env(safe-area-inset-left) + 12px);width:min(100%,52vw)}
 @media (max-aspect-ratio:1/1){section{width:100%;justify-content:flex-end;padding-bottom:max(9svh,48px)}}
 h1,h2{margin:0;font-weight:800;line-height:1;letter-spacing:-.035em;text-wrap:balance;font-size:clamp(2.5rem,1.3rem + 4.6vw,6rem)}
 h2{font-size:clamp(2.1rem,1.2rem + 3.4vw,4.4rem)}
