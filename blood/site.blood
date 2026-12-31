@@ -1,0 +1,220 @@
+/// The example site. The words, the buttons and the moving dots all come from this file.
+/// Change it, run ./build.sh, and put the dist folder online.
+namespace site
+
+priv const GITHUB: str = "https://github.com/skprasad-korture/cpp-website-kit"
+priv const DOTS: u64 = 3000
+priv const GROUND: kit.Color = kit.Color { r: 242.0, g: 234.0, b: 234.0 }
+priv const INK: kit.Color = kit.Color { r: 58.0, g: 14.0, b: 22.0 }
+priv const HOT: kit.Color = kit.Color { r: 200.0, g: 16.0, b: 46.0 }
+
+/// Where a dot goes, in a square from -1 to 1. Shade 0 = as faint as the background.
+@derive(Copy) struct Point { x: f32, y: f32, size: f32, shade: f32 }
+@derive(Copy) struct Dot { x: f32, y: f32, vx: f32, vy: f32, luck: f32 }
+
+/// A word, and the squares of its 5 x 7 letters that are on.
+struct Word { columns: u64, cells: Vec<(u64, u64)> }
+
+/// Everything the live site remembers.
+pub struct State {
+    dots: Vec<Dot>
+    words: Vec<Word>   // BLOOD, HTML, YOURS, and the word the visitor typed
+    now: f32
+    wave_start: f32
+    waves: u64
+}
+
+pub fn start() -> State {
+    let dots: Vec<Dot> = []
+    for i in 0..DOTS {
+        dots.push(Dot { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, luck: ((i * 7919) % 1000).to_f32() / 1000.0 })
+    }
+    State {
+        dots: move dots,
+        words: [spell("BLOOD"), spell("HTML"), spell("YOURS"), spell("HELLO")],
+        now: 0.0, wave_start: -10.0, waves: 0,
+    }
+}
+
+// ------------------------------------------------------------------ shapes
+// Every shape answers one question: where does dot number i go?
+// The site moves from shape to shape as you scroll.
+
+fn spell(s: str) -> Word {
+    let cells: Vec<(u64, u64)> = []
+    for c in 0..s.len() {
+        for y in 0..7 {
+            for x in 0..5 {
+                if letters.dot(s.byte(c), x, y) { cells.push((c * 6 + x, y)) }
+            }
+        }
+    }
+    Word { columns: s.len() * 6 - 1, cells: move cells }
+}
+
+fn word(w: Word, i: u64) -> Point {
+    let n = w.cells.len()
+    let k = i * n / DOTS
+    let side = std.num.max(1u64, std.f32.sqrt((DOTS / n).to_f32()).to_u64())  // each square is side x side dots
+    let j = (i - k * DOTS / n) % (side * side)
+    let cell = 2.0f32 / std.num.max(w.columns, 9u64).to_f32()
+    let step = cell / side.to_f32()
+    let (column, row) = w.cells[k]
+    Point {
+        x: (column.to_f32() - w.columns.to_f32() / 2.0) * cell + ((j % side).to_f32() + 0.5) * step,
+        y: (row.to_f32() - 3.5) * cell + ((j / side).to_f32() + 0.5) * step,
+        size: step * 0.36,
+        shade: 1.0,
+    }
+}
+
+fn ball(i: u64, now: f32) -> Point {
+    let up = 1.0f32 - 2.0 * (i.to_f32() + 0.5) / DOTS.to_f32()
+    let r = std.f32.sqrt(1.0 - up * up)
+    let (s, c) = std.f32.sin_cos(i.to_f32() * 2.39996 + now * 0.35)
+    let (tilt_s, tilt_c) = std.f32.sin_cos(0.4)
+    let z = r * s
+    let depth = up * tilt_s + z * tilt_c
+    Point {
+        x: r * c * 0.85,
+        y: (up * tilt_c - z * tilt_s) * 0.85,
+        size: 0.009 + 0.005 * depth,
+        shade: 0.55 + 0.45 * depth,
+    }
+}
+
+fn water(i: u64, now: f32, wave_start: f32) -> Point {
+    let side = std.f32.sqrt(DOTS.to_f32()).to_u64()
+    let x = ((i % side).to_f32() + 0.5) / side.to_f32() * 2.0 - 1.0
+    let z = (i / side % side).to_f32() / side.to_f32() * 2.0 - 1.0
+    let age = now - wave_start
+    let ring = std.f32.sqrt(x * x + z * z) - age * 0.9  // one ring runs out from the middle
+    let lift = 0.03 * std.f32.sin(x * 5.0 + now) + 0.03 * std.f32.cos(z * 6.0 + now * 0.8)
+        + 0.42 * std.f32.exp(-ring * ring * 40.0) * std.f32.exp(-age * 0.7)
+    let depth = 1.0f32 / (1.9 - z * 0.7)
+    Point {
+        x: x * depth * 1.25,
+        y: 0.1 + z * depth * 0.55 - lift * depth * 1.4,
+        size: 0.013 * depth,
+        shade: 0.35 + 0.5 * depth,
+    }
+}
+
+fn shape(s: State, section: u64, i: u64) -> Point {
+    match section {
+        0 => word(s.words[0], i),
+        1 => ball(i, s.now),
+        2 => water(i, s.now, s.wave_start),
+        3 => word(s.words[3], i),
+        4 => word(s.words[1], i),
+        _ => word(s.words[2], i),
+    }
+}
+
+// ------------------------------------------------------------- the picture
+
+pub fn draw(mut s: State, f: kit.Frame, mut c: kit.Canvas) {
+    s.now = if f.calm { 0.0 } else { f.t }
+    let size = if f.tall() { std.f32.min(f.w * 0.43, f.h * 0.23) } else { std.f32.min(f.w * 0.21, f.h * 0.4) }
+    let cx = if f.tall() { f.w * 0.5 } else { f.w * 0.75 }
+    let cy = if f.tall() { f.h * 0.27 } else { f.h * 0.5 }
+    let from = f.scroll.to_u64()
+    let part = f.scroll - from.to_f32()
+
+    for i in 0..DOTS {
+        let d = s.dots[i]
+        let p = shape(s, from, i)
+        // Each dot leaves at its own moment, so they go as a flock and not as a block.
+        let go = std.f32.clamp(part * 1.8 - d.luck * 0.8, 0.0, 1.0)
+        if go > 0.0 {
+            let q = shape(s, from + 1, i)
+            let e = go * go * (3.0 - 2.0 * go)
+            p = Point {
+                x: std.f32.lerp(p.x, q.x, e), y: std.f32.lerp(p.y, q.y, e),
+                size: std.f32.lerp(p.size, q.size, e), shade: std.f32.lerp(p.shade, q.shade, e),
+            }
+        }
+        let tx = cx + p.x * size
+        let ty = cy + p.y * size
+        if f.calm || f.t == 0.0 {
+            d = Dot { x: tx, y: ty, vx: 0.0, vy: 0.0, luck: d.luck }
+        } else {
+            // A spring pulls the dot to its place. The pointer pushes it away.
+            let pull = 60.0f32 + 90.0 * d.luck
+            let ax = (tx - d.x) * pull - d.vx * 13.0
+            let ay = (ty - d.y) * pull - d.vy * 13.0
+            if f.px >= 0.0 {
+                let dx = d.x - f.px
+                let dy = d.y - f.py
+                let near = size * 0.3
+                let far = std.f32.sqrt(dx * dx + dy * dy)
+                if far < near && far > 1.0 {
+                    let push = (1.0 - far / near) * size * 45.0 / far
+                    ax += dx * push
+                    ay += dy * push
+                }
+            }
+            d.vx += ax * f.dt
+            d.vy += ay * f.dt
+            d.x += d.vx * f.dt
+            d.y += d.vy * f.dt
+        }
+        s.dots[i] = d
+        let speed = std.f32.sqrt(d.vx * d.vx + d.vy * d.vy) / size
+        let color = kit.mix(GROUND, kit.mix(INK, HOT, speed * 0.9), p.shade)
+        c.square(d.x, d.y, std.f32.max(p.size * size, 0.7), color)
+    }
+}
+
+pub fn on_click(mut s: State, id: str, mut texts: kit.Texts) {
+    if id == "wave" {
+        s.wave_start = s.now
+        s.waves += 1
+        texts.set("count", "Waves so far: ${s.waves}")
+    }
+}
+
+pub fn on_type(mut s: State, id: str, text: str) {
+    if id != "word" { return }
+    let clean = ""
+    let letters_seen: u64 = 0
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b >= 97u8 && b <= 122u8 { b = b - 32u8 }
+        if letters.has(b) { letters_seen += 1; clean.push_byte(b) } else if b == 32u8 { clean.push_byte(b) }
+    }
+    s.words[3] = if letters_seen == 0 { spell("HELLO") } else { spell(clean) }
+}
+
+// ---------------------------------------------------------------- the page
+
+pub fn page() -> kit.Page {
+    let p = kit.Page {
+        title: "A website written in Blood",
+        description: "An open source kit to build a website in Blood. The words, the buttons and the picture come from one Blood file.",
+        ground: GROUND, ink: INK, accent: HOT,
+    }
+    p.section("start", "This website is written in Blood.")
+    p.text("Blood is a new programming language. The words, the buttons and the moving dots all come from one Blood file.")
+    p.link("Get the kit", GITHUB)
+
+    p.section("scroll", "You scroll. Blood moves the dots.")
+    p.text("The browser does the scrolling. Blood reads the position and decides where each of the 3,000 dots goes.")
+
+    p.section("button", "This button calls a Blood function.")
+    p.text("The function makes the wave. It also changes the line below.")
+    p.button("wave", "Make a wave")
+    p.live_text("count", "Waves so far: 0")
+
+    p.section("type", "Type a word. Blood writes it in dots.")
+    p.input("word", "Your word", 8)
+    p.text("Letters A to Z, numbers and the plus sign.")
+
+    p.section("words", "The words are normal HTML.")
+    p.text("The same Blood file is compiled twice. One program writes this page. The other draws the dots. So search engines and screen readers get the words, and the page can be read without JavaScript.")
+
+    p.section("yours", "Now make yours.")
+    p.code("git clone $GITHUB\ncd cpp-website-kit/blood\n./build.sh")
+    p.text("Change site.blood and build again. The dist folder is your website. Any host for static files can serve it.")
+    p
+}

@@ -1,0 +1,128 @@
+// Opens a built site in Chrome and uses it as a visitor does: real wheel, real finger, real keys.
+//   node check/check.mjs cpp/dist        (or a web address)
+// It prints PASS or FAIL for each check and saves a picture of every section in check/shots.
+import {createServer} from 'node:http';
+import {existsSync, mkdirSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {dirname, extname, join, normalize} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const {chromium} = await import('playwright-core').catch(() => {
+    console.log('First run: npm install --prefix check');
+    process.exit(2);
+});
+const target = process.argv[2];
+if (!target) { console.log('Use: node check/check.mjs <dist folder or web address>'); process.exit(2); }
+
+let url = target, server;
+if (!/^https?:/.test(target)) {
+    if (!existsSync(join(target, 'index.html'))) { console.log(`No index.html in ${target}. Run ./build.sh first.`); process.exit(2); }
+    const types = {'.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp'};
+    server = createServer((q, r) => {
+        let f = join(target, normalize(decodeURIComponent(q.url.split('?')[0])));
+        if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
+        if (!existsSync(f)) { r.writeHead(404).end(); return; }
+        r.writeHead(200, {'content-type': types[extname(f)] || 'application/octet-stream'}).end(readFileSync(f));
+    });
+    await new Promise(done => server.listen(0, '127.0.0.1', done));
+    url = `http://127.0.0.1:${server.address().port}/`;
+}
+
+const chrome = process.env.CHROME;
+const browser = await chromium.launch({
+    ...(chrome ? {executablePath: chrome} : {channel: 'chrome'}),
+    args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],   // also works on a computer with no graphics chip
+}).catch(e => { console.log('Chrome did not start. Install Google Chrome, or set CHROME=/path/to/chrome\n' + e.message); process.exit(2); });
+
+const shots = join(dirname(fileURLToPath(import.meta.url)), 'shots');
+rmSync(shots, {recursive: true, force: true});
+mkdirSync(shots, {recursive: true});
+let passed = 0, failed = 0;
+const say = (name, ok, more = '') => { ok ? passed++ : failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && more !== '' ? '  -> ' + more : ''}`); };
+const where = p => p.evaluate(() => {
+    const s = [...document.querySelectorAll('main>section')];
+    return s.findIndex(e => Math.abs(e.getBoundingClientRect().top) < 3);
+});
+
+async function visit(name, width, height, density, finger) {
+    const context = await browser.newContext({viewport: {width, height}, deviceScaleFactor: density, hasTouch: finger, isMobile: finger});
+    const p = await context.newPage(), errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(url);
+    const alive = await p.waitForSelector('html.live', {timeout: 20000}).then(() => true, () => false);
+    say(`${name}: the picture starts`, alive, errors.join(' | ') || 'html.live never came');
+    if (!alive) return context.close();
+    await p.waitForTimeout(1200);
+    const n = await p.locator('main>section').count(), finger1 = await context.newCDPSession(p);
+
+    const tall = await p.evaluate(() => [...document.querySelectorAll('main>section')].filter(s => s.offsetHeight > innerHeight + 1).map(s => s.id));
+    say(`${name}: every section fits on the screen`, !tall.length, `too tall: ${tall}`);
+    const wide = await p.evaluate(() => [...document.querySelectorAll('main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.tagName + ' ' + e.textContent.slice(0, 30)));
+    say(`${name}: nothing is cut at the sides`, !wide.length, wide.slice(0, 3).join(' | '));
+    const small = await p.evaluate(() => [...document.querySelectorAll('main a.button,main button,main input')].filter(e => e.offsetHeight < 44).map(e => e.textContent || e.tagName));
+    say(`${name}: buttons are big enough for a thumb`, !small.length, small.join(' | '));
+    const sharp = await p.evaluate(() => { const c = document.getElementById('canvas'), d = Math.min(devicePixelRatio, 3); return Math.abs(c.width - c.clientWidth * d) <= 1 && Math.abs(c.height - c.clientHeight * d) <= 1; });
+    say(`${name}: the picture has the full sharpness of the screen`, sharp);
+
+    const move = async way => {
+        if (finger) {
+            const at = k => [{x: width / 2, y: height * (.5 - way * (k / 8 - .5) * .3)}];
+            await finger1.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: at(0)});
+            for (let k = 1; k <= 8; k++) { await finger1.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: at(k)}); await p.waitForTimeout(16); }
+            await finger1.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+        } else {
+            await p.mouse.move(width * .2, height * .5);
+            for (let k = 0; k < 4; k++) { await p.mouse.wheel(0, 100 * way); await p.waitForTimeout(16); }
+        }
+        await p.waitForTimeout(1900);
+    };
+    const wrong = [], dead = [];
+    for (let i = 0; i < n; i++) {
+        if (i) await move(1);
+        if (!tall.length && await where(p) !== i) wrong.push(`${i} (is at ${await where(p)})`);
+        const section = p.locator('main>section').nth(i);
+        for (const b of await section.locator('[data-click]').all()) finger ? await b.tap() : await b.click();
+        for (const box of await section.locator('[data-input]').all()) {
+            await box.click();
+            await p.keyboard.type('AB 1', {delay: 40});
+            const got = await box.inputValue();
+            if (!got.startsWith('A')) dead.push(`typed "AB 1", got "${got}"`);
+            await p.waitForTimeout(900);
+        }
+        await p.screenshot({path: join(shots, `${name}-${i + 1}.png`)});
+    }
+    say(`${name}: one flick = one section, forward`, !wrong.length, `wrong at ${wrong}`);
+    if (n > 1 && !tall.length) { await move(-1); say(`${name}: one flick = one section, back`, await where(p) === n - 2, `is at ${await where(p)}`); }
+    say(`${name}: text boxes take real key presses`, !dead.length, dead.join(' | '));
+    say(`${name}: no errors`, !errors.length, errors.slice(0, 3).join(' | '));
+    await context.close();
+}
+
+async function without() {
+    const plain = await browser.newContext({javaScriptEnabled: false}), p = await plain.newPage();
+    await p.goto(url);
+    const heads = await p.locator('main h1, main h2').count(), count = await p.locator('main>section').count();
+    say('the words are there without JavaScript', heads >= count && count > 0 && await p.locator('h1').first().isVisible(), `${heads} headings, ${count} sections`);
+    say('exactly one h1, a title and a description', await p.locator('h1').count() === 1 && !!(await p.title()) && !!(await p.locator('meta[name=description]').getAttribute('content')));
+    await plain.close();
+
+    const calm = await browser.newContext({reducedMotion: 'reduce', viewport: {width: 1000, height: 700}}), q = await calm.newPage();
+    await q.goto(url);
+    await q.waitForSelector('html.live', {timeout: 20000}).catch(() => {});
+    let still = true;
+    for (let i = 0; i < await q.locator('main>section').count(); i++) {
+        await q.evaluate(k => document.querySelectorAll('main>section')[k].scrollIntoView({behavior: 'instant'}), i);
+        await q.waitForTimeout(500);
+        const a = await q.screenshot();
+        await q.waitForTimeout(400);
+        if (!a.equals(await q.screenshot())) still = false;
+    }
+    say('the picture stands still for people who ask for less motion', still);
+    await calm.close();
+}
+
+await Promise.all([visit('laptop', 1440, 900, 1, false), visit('phone', 390, 844, 2, true), visit('small-phone', 375, 667, 2, true), without()]);
+await browser.close();
+server?.close();
+console.log(`\n${passed} passed, ${failed} failed. Now look at the pictures in check/shots: a program cannot see if a page is ugly.`);
+process.exit(failed ? 1 : 0);

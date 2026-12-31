@@ -1,0 +1,119 @@
+# C++ website kit
+
+**Write a website in C++. Or in Blood.** One file makes the words, the buttons and the live picture. The result is a folder of static files that any host can serve.
+
+![The example site: words on the left, 3,000 moving dots on the right](docs/example.png)
+
+| | Example site | Source |
+|---|---|---|
+| C++ | [open it](https://CPP_LIVE) | [`cpp/site.cpp`](cpp/site.cpp) |
+| Blood | [open it](https://BLOOD_LIVE) | [`blood/site.blood`](blood/site.blood) |
+
+> [!NOTE]
+> This is a new kit for one-page sites with a live picture: a launch page, a portfolio, a game page. It is not for a blog with 200 posts, and it is not faster than plain HTML. Please do not rewrite your bank in it.
+
+## Start with your coding agent
+
+Paste this into your agent:
+
+```text
+Clone https://github.com/skprasad-korture/cpp-website-kit and read AGENTS.md.
+Then build me a website in C++ about: <say what it is about>.
+```
+
+Change "in C++" to "in Blood" if you like. The repo has the rules, a [skill](skills/build-a-website/SKILL.md) and a [check tool](check/check.mjs), so the agent can see its own mistakes before you do.
+
+## Start by hand
+
+You need [Emscripten](https://emscripten.org/docs/getting_started/downloads.html), the C++ compiler for the browser:
+
+```sh
+git clone https://github.com/emscripten-core/emsdk && ./emsdk/emsdk install latest && ./emsdk/emsdk activate latest
+. ./emsdk/emsdk_env.sh
+
+git clone https://github.com/skprasad-korture/cpp-website-kit && cd cpp-website-kit
+./cpp/build.sh
+python3 -m http.server -d cpp/dist 8000      # open http://localhost:8000
+```
+
+For Blood you need [Blood](https://github.com/anomalyco/blood) 0.0.28, `clang` and `wasm-ld` (the `lld` package). Then run `./blood/build.sh`.
+
+## What you write
+
+```cpp
+#include "kit.h"
+using namespace kit;
+
+static float jump = 0;
+
+int main(int argc, char** argv) {
+    Site s;
+    s.title = "Ravi fixes bicycles";
+    s.description = "Bicycle repair in Kochi. Same day.";
+    s.draw = [](Canvas& c, const Frame& f) {            // 60 times a second
+        c.clear({255, 255, 255});
+        jump -= jump * 3 * f.dt;
+        c.square(f.w * 0.75f, f.h * (0.5f - jump), f.h * 0.1f, {200, 60, 20});
+    };
+    s.section("start")
+        .title("Your bicycle, fixed today.")
+        .text("Bring it before 11. Ride it home at 6.")
+        .button("Ring the bell", [] { jump = 0.3f; });  // this runs C++
+    return s.run(argc, argv);
+}
+```
+
+The words become normal HTML. The button calls your C++ function. `f.scroll` tells your picture which section the visitor is in.
+
+To work on the picture without a browser, open it in a window. You need SDL2 on your computer:
+
+```sh
+c++ -std=c++17 -O2 cpp/site.cpp $(sdl2-config --cflags --libs) -o window && ./window
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[site.cpp] -->|compile 1: a small program| B[index.html<br>all the words]
+    A -->|compile 2: WebAssembly| C[site.wasm<br>the live picture]
+    B --> D[dist folder]
+    C --> D
+    D --> E[any static host]
+```
+
+The same file is compiled twice. The first program prints the page and is thrown away. The second one draws. So the words are there before the picture loads, without JavaScript, for search engines and for screen readers. [How it was done, and what went wrong on the way](docs/how-it-was-done.md) has the full story.
+
+## What is in the box
+
+| | |
+|---|---|
+| `cpp/kit.h` | The whole C++ kit in one header. It is in your folder, so change it when you want. |
+| `cpp/site.cpp` | The example site. Start here. |
+| `blood/` | The same kit and the same site in Blood. |
+| `AGENTS.md`, `skills/` | The rules and the steps for a coding agent. |
+| `check/` | Opens your site in Chrome and uses it with a real wheel, a finger and keys. |
+| `docs/` | How it was done, and how to put your site online. |
+
+## C++ or Blood?
+
+| The example site | C++ | Blood |
+|---|---|---|
+| Lines you write | 173 | 220 |
+| WebAssembly after gzip | 176 KB | 23 KB |
+| JavaScript after gzip | 36 KB | 3 KB |
+| What it stands on | SDL2, a library that many games use | Nothing. The kit talks to WebGL itself |
+| Will it still build in a year? | Very likely | Blood is early pre-alpha and changes often |
+
+The C++ site is larger because SDL2 comes with it. In return you get what SDL2 can draw.
+
+## Limits
+
+- One page per site. For more pages, build more folders.
+- The picture is made of triangles that you draw. There is no 3D model loader.
+- Tested in Chrome, at laptop and phone sizes. LIVE_TESTED
+- The words of the kit's page are in English. Change `lang` in C++, or `kit.blood` in Blood.
+
+## Licence
+
+MIT. The C++ build puts [SDL2](https://github.com/libsdl-org/SDL) (zlib licence) and parts of [Emscripten](https://github.com/emscripten-core/emscripten) (MIT) in your site. Both let you use them in anything, also for money.

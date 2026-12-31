@@ -1,0 +1,51 @@
+/// The two ways into the site: a program that prints the page, and the functions the browser calls.
+/// You do not have to change this file.
+namespace site
+
+/// 1. Prints index.html.
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let a = std.os.args()
+    let version = if a.len() > 0 { a[0].clone() } else { "" }
+    std.sys.Stdio.write_out(page().html(version))?
+}
+
+/// 2. The live picture.
+struct Live { state: State, canvas: kit.Canvas }
+
+@export("kit_start")
+pub fn kit_start() -> u64 {
+    std.hot.box_new(Live { state: start(), canvas: kit.Canvas.new() })
+}
+
+/// Fills `out` with triangles and returns how many numbers it wrote.
+@export("kit_frame")
+pub fn kit_frame(live: u64, f: [f32], mut out: [u32]) -> u32 {
+    let frame = kit.Frame {
+        w: f[0], h: f[1], t: f[2], dt: f[3], scroll: f[4], px: f[5], py: f[6], calm: f[7] > 0.0,
+    }
+    std.hot.with_box_mut<Live, u32>(live) { mut l =>
+        l.canvas.corners.clear()
+        draw(mut l.state, frame, mut l.canvas)
+        let n = std.num.min(l.canvas.corners.len(), out.len())
+        for i in 0..n { out[i] = l.canvas.corners[i] }
+        n.to_u32()
+    }
+}
+
+/// Returns the length of the text changes in `out`.
+@export("kit_click")
+pub fn kit_click(live: u64, id: [u8], mut out: [u8]) -> u32 {
+    let name = std.text.from_utf8_slice(id) ?? ""
+    let texts = kit.Texts { changes: "" }
+    std.hot.with_box_mut<Live, ()>(live) { mut l => on_click(mut l.state, name, mut texts) }
+    let n = std.num.min(texts.changes.len(), out.len())
+    for i in 0..n { out[i] = texts.changes.byte(i) }
+    n.to_u32()
+}
+
+@export("kit_type")
+pub fn kit_type(live: u64, id: [u8], text: [u8]) {
+    let name = std.text.from_utf8_slice(id) ?? ""
+    let typed = std.text.from_utf8_slice(text) ?? ""
+    std.hot.with_box_mut<Live, ()>(live) { mut l => on_type(mut l.state, name, typed) }
+}

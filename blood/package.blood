@@ -1,0 +1,8 @@
+/// The Blood website kit and its example site.
+Package {
+    name: "site"
+    src: "."
+    entry: "site.main"
+    caps: [.Stdio, .Env]
+    ffi: Ffi { symbols: ["kit_*"] }
+}

@@ -1,0 +1,167 @@
+/// The Blood website kit. You write site.blood. It is compiled twice:
+///   1. as a small program that prints index.html
+///   2. as WebAssembly that draws the live picture
+///
+/// MIT licence. See LICENSE.
+namespace site.kit
+
+@derive(Copy) pub struct Color { pub r: f32, pub g: f32, pub b: f32 }
+
+/// A colour from 0 to 255 for red, green and blue.
+pub fn rgb(r: f32, g: f32, b: f32) -> Color { Color { r, g, b } }
+
+pub fn mix(a: Color, b: Color, amount: f32) -> Color {
+    let t = std.f32.clamp(amount, 0.0, 1.0)
+    Color { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t }
+}
+
+// ------------------------------------------------------------- the picture
+
+/// What your draw function gets, 60 times a second. All sizes are in real screen pixels.
+@derive(Copy) pub struct Frame {
+    pub w: f32       // size of the picture
+    pub h: f32
+    pub t: f32       // seconds since the start
+    pub dt: f32      // seconds since the last frame
+    pub scroll: f32  // 0 = first section, 1 = second section, 1.5 = halfway to the third
+    pub px: f32      // mouse or finger, -1 when there is none
+    pub py: f32
+    pub calm: bool   // the visitor asked for less motion: do not animate
+}
+
+pub fn Frame.tall(f: Frame) -> bool { f.h > f.w }
+
+/// Collects triangles. The page sends them to the graphics chip in one go.
+/// Each corner is three numbers: x, y and the colour.
+pub struct Canvas { pub corners: Vec<u32> }
+
+pub fn Canvas.new() -> Canvas { Canvas { corners: [] } }
+
+priv fn corner(mut c: Canvas, x: f32, y: f32, color: u32) {
+    c.corners.push(std.f32.to_bits(x))
+    c.corners.push(std.f32.to_bits(y))
+    c.corners.push(color)
+}
+
+pub fn Canvas.square(mut c: Canvas, x: f32, y: f32, half: f32, k: Color) {
+    let color = pack(k)
+    corner(mut c, x - half, y - half, color)
+    corner(mut c, x + half, y - half, color)
+    corner(mut c, x + half, y + half, color)
+    corner(mut c, x - half, y - half, color)
+    corner(mut c, x + half, y + half, color)
+    corner(mut c, x - half, y + half, color)
+}
+
+pub fn Canvas.tri(mut c: Canvas, a: (f32, f32), b: (f32, f32), d: (f32, f32), k: Color) {
+    let color = pack(k)
+    corner(mut c, a.0, a.1, color)
+    corner(mut c, b.0, b.1, color)
+    corner(mut c, d.0, d.1, color)
+}
+
+priv fn pack(k: Color) -> u32 {
+    k.r.to_u32() | (k.g.to_u32() << 8u32) | (k.b.to_u32() << 16u32) | (255u32 << 24u32)
+}
+
+/// Text changes that your code asks for. The page makes them after your function ends.
+pub struct Texts { pub changes: str }
+
+pub fn Texts.set(mut t: Texts, id: str, text: str) {
+    t.changes.push("$id\t$text\n")
+}
+
+// ---------------------------------------------------------------- the page
+
+pub struct Page {
+    pub title: str
+    pub description: str
+    pub ground: Color
+    pub ink: Color
+    pub accent: Color
+    pub css: str = ""
+    pub body: str = ""
+    pub sections: u64 = 0
+}
+
+pub fn escape(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+/// Starts a section. The calls after it fill it, until the next section.
+pub fn Page.section(mut p: Page, id: str, title: str) {
+    if p.sections > 0 { p.body.push("</section>\n") }
+    let h = if p.sections == 0 { "h1" } else { "h2" }
+    p.sections += 1
+    p.body.push("<section id=\"${escape(id)}\"><$h>${escape(title)}</$h>")
+}
+
+pub fn Page.text(mut p: Page, s: str) { p.body.push("<p>${escape(s)}</p>") }
+
+/// A line that your code can change later with `Texts.set`.
+pub fn Page.live_text(mut p: Page, id: str, s: str) {
+    p.body.push("<p id=\"${escape(id)}\" aria-live=\"polite\">${escape(s)}</p>")
+}
+
+pub fn Page.code(mut p: Page, s: str) { p.body.push("<pre><code>${escape(s)}</code></pre>") }
+
+pub fn Page.link(mut p: Page, s: str, url: str) {
+    p.body.push("<a class=\"button\" href=\"${escape(url)}\">${escape(s)}</a>")
+}
+
+/// A button. When it is pressed, `on_click` in site.blood gets this id.
+pub fn Page.button(mut p: Page, id: str, s: str) {
+    p.body.push("<button data-click=\"${escape(id)}\">${escape(s)}</button>")
+}
+
+/// A text box. After every key press, `on_type` in site.blood gets this id and the text.
+pub fn Page.input(mut p: Page, id: str, label: str, max: u64) {
+    p.body.push("<label data-live>${escape(label)}<input data-input=\"${escape(id)}\" maxlength=\"$max\" ")
+    p.body.push("autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\"></label>")
+}
+
+/// Any HTML you like. It is not escaped.
+pub fn Page.raw(mut p: Page, html: str) { p.body.push(html) }
+
+priv fn css_color(k: Color) -> str {
+    "rgb(${k.r.to_u32()} ${k.g.to_u32()} ${k.b.to_u32()})"
+}
+
+pub fn Page.html(p: Page, version: str) -> str {
+    let v = if version.is_empty() { "" } else { "?v=${escape(version)}" }
+    let o = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+    o.push("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n")
+    o.push("<title>${escape(p.title)}</title>\n<meta name=\"description\" content=\"${escape(p.description)}\">\n")
+    o.push("<meta name=\"theme-color\" content=\"${css_color(p.ground)}\">\n")
+    o.push("<link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'>")
+    o.push("<path fill='${css_color(p.accent)}' d='M0 0h1v1H0z'/></svg>\">\n")
+    o.push("<style>\n:root{--ground:${css_color(p.ground)};--ink:${css_color(p.ink)};--accent:${css_color(p.accent)}}\n")
+    o.push(STYLE)
+    o.push(p.css)
+    o.push("</style>\n</head>\n<body>\n<canvas id=\"canvas\" aria-hidden=\"true\"></canvas>\n<main>\n")
+    o.push(p.body)
+    if p.sections > 0 { o.push("</section>\n") }
+    o.push("</main>\n<script src=\"kit.js$v\" data-wasm=\"site.wasm$v\" async></script>\n</body>\n</html>\n")
+    o
+}
+
+priv const STYLE: str = r#"*{box-sizing:border-box}
+html{background:var(--ground);color:var(--ink);font:400 clamp(17px,1.05rem + .3vw,22px)/1.5 system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0}
+/* The picture is as tall as the screen with the browser bars hidden, so the bars never stretch it. */
+#canvas{position:fixed!important;left:0;top:0;width:100%!important;height:100lvh!important;pointer-events:none}
+main{position:relative}
+section{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1.1rem;padding:2rem max(6vw,20px);width:min(100%,52vw)}
+@media (max-aspect-ratio:1/1){section{width:100%;justify-content:flex-end;padding-bottom:max(9svh,48px)}}
+h1,h2{margin:0;font-weight:800;line-height:1;letter-spacing:-.035em;text-wrap:balance;font-size:clamp(2.5rem,1.3rem + 4.6vw,6rem)}
+h2{font-size:clamp(2.1rem,1.2rem + 3.4vw,4.4rem)}
+p{margin:0;max-width:34em;text-wrap:pretty}
+a{color:inherit}
+.button,button{display:inline-flex;align-items:center;min-height:48px;padding:.6rem 1.2rem;border:0;background:var(--accent);color:var(--ground);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;touch-action:manipulation}
+label{display:grid;gap:.4rem;font-weight:700}
+input{min-height:52px;width:min(100%,15em);padding:.4rem .8rem;border:2px solid var(--ink);border-radius:0;background:var(--ground);color:var(--ink);font:inherit}
+pre{margin:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:var(--ink);color:var(--ground);font-size:.85em}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+/* These need Blood, so they stay hidden until Blood is running. */
+html:not(.live) [data-click],html:not(.live) [data-live]{visibility:hidden}
+"#
